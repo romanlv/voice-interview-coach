@@ -1,9 +1,14 @@
 import { DeepgramClient } from "@deepgram/sdk";
-import { listCandidates } from "./features/storage/candidates.ts";
-import { listInterviewers } from "./features/storage/interviewers.ts";
-import { listPositions } from "./features/storage/positions.ts";
+import {
+  catalogHas,
+  listCandidates,
+  listInterviewers,
+  listPositions,
+} from "./features/storage/catalog.ts";
 import { saveSession } from "./features/storage/session-writer.ts";
+import { parsePromptRequest, parseSessionEndRequest } from "./features/session/params.ts";
 import { generatePrompt, analyzeSession } from "./features/llm/agent.ts";
+import { GREETING } from "./features/llm/system-prompt.ts";
 
 const DEEPGRAM_API_KEY = process.env.DEEPGRAM_API_KEY;
 if (!DEEPGRAM_API_KEY) {
@@ -18,8 +23,22 @@ if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
 
 const deepgram = new DeepgramClient({ apiKey: DEEPGRAM_API_KEY });
 
+const badRequest = (error: string) => Response.json({ error }, { status: 400 });
+const INVALID_REQUEST = "Invalid or unknown candidate, interviewer, position or mode";
+
+const listRoute = (name: string, list: () => Promise<string[]>) => ({
+  GET: async () => {
+    try {
+      return Response.json(await list());
+    } catch (err) {
+      console.error(`Failed to list ${name}:`, err);
+      return Response.json({ error: `Failed to list ${name}` }, { status: 500 });
+    }
+  },
+});
+
 const HOST = process.env.HOST || "0.0.0.0";
-const PORT = Number(process.env.PORT) || 8081;
+const PORT = Number(process.env.PORT) || 8082;
 
 Bun.serve({
   hostname: HOST,
@@ -39,92 +58,44 @@ Bun.serve({
       },
     },
 
-    "/api/candidates": {
-      GET: async () => Response.json(await listCandidates()),
-    },
-
-    "/api/interviewers": {
-      GET: async () => Response.json(await listInterviewers()),
-    },
-
-    "/api/positions": {
-      GET: async () => Response.json(await listPositions()),
-    },
+    "/api/candidates": listRoute("candidates", listCandidates),
+    "/api/interviewers": listRoute("interviewers", listInterviewers),
+    "/api/positions": listRoute("positions", listPositions),
 
     "/api/session/end": {
-      POST: async (req) => {
+      POST: async (req, server) => {
+        // Analysis is an agent run that can exceed idleTimeout
+        server.timeout(req, 0);
         try {
-          const body = (await req.json()) as {
-            candidate: string;
-            interviewer: string;
-            position?: string;
-            mode: string;
-            history: { role: string; content: string }[];
-            startTime?: number;
-            endReason?: string;
-            durationMinutes?: number;
-          };
-          const {
-            candidate,
-            interviewer,
-            position,
-            mode,
-            history,
-            startTime,
-            endReason,
-            durationMinutes,
-          } = body;
+          const request = parseSessionEndRequest(await req.json());
+          if (!request || !(await catalogHas(request))) return badRequest(INVALID_REQUEST);
 
-          const sessionFile = await saveSession({
-            candidate,
-            interviewer,
-            position,
-            mode,
-            startTime: startTime || Date.now(),
-            endReason: (endReason as "user" | "time") || "user",
-            durationMinutes,
-            history,
-          });
+          const sessionFile = await saveSession(request);
 
-          const summary = await analyzeSession({
-            candidate,
-            interviewer,
-            position,
-            mode,
-            sessionFile,
-          });
-
-          return Response.json(summary);
+          // Transcript is saved at this point — an analysis failure shouldn't fail the request
+          try {
+            return Response.json(await analyzeSession({ ...request, sessionFile }, req.signal));
+          } catch (err) {
+            console.error(`Session analysis failed (transcript saved to ${sessionFile}):`, err);
+            return Response.json(null);
+          }
         } catch (err) {
           console.error("Session end error:", err);
           return Response.json({ error: "Failed to process session end" }, { status: 500 });
         }
       },
     },
+
     "/api/prompt": {
-      POST: async (req) => {
+      POST: async (req, server) => {
+        // Prompt generation is an agent run that can exceed idleTimeout
+        server.timeout(req, 0);
         try {
-          const body = (await req.json()) as {
-            candidate: string;
-            interviewer: string;
-            position?: string;
-            positionDescription?: string;
-            mode?: string;
-            durationMinutes?: number;
-          };
+          const request = parsePromptRequest(await req.json());
+          if (!request || !(await catalogHas(request))) return badRequest(INVALID_REQUEST);
 
-          const prompt = await generatePrompt({
-            candidate: body.candidate || "",
-            interviewer: body.interviewer || "",
-            position: body.position || undefined,
-            positionDescription: body.positionDescription || undefined,
-            mode: (body.mode || "interview") as "practice" | "interview",
-            durationMinutes: body.durationMinutes || undefined,
-          });
-
-          console.log({ prompt });
-
-          return Response.json({ prompt });
+          const prompt = await generatePrompt(request, req.signal);
+          return Response.json({ prompt, greeting: GREETING });
         } catch (err) {
           console.error("Prompt generation error:", err);
           return Response.json({ error: "Failed to generate prompt" }, { status: 500 });

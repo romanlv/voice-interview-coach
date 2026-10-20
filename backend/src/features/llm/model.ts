@@ -3,8 +3,10 @@ import { ChatAnthropic } from "@langchain/anthropic";
 
 const useOAuth = !!process.env.ANTHROPIC_AUTH_TOKEN;
 
+const MODEL = "claude-opus-4-6";
 const OAUTH_BETAS = ["claude-code-20250219", "oauth-2025-04-20"];
 const CLAUDE_CODE_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude.";
+const CLAUDE_CLI_USER_AGENT = "claude-cli/2.1.62";
 
 /**
  * Intercept outgoing fetch to masquerade as Claude Code.
@@ -14,8 +16,8 @@ function createOAuthFetch() {
   return async (url: string | URL | Request, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
 
-    // Spoof user-agent
-    headers.set("user-agent", "claude-cli/2.1.62");
+    // Spoof user-agent — applied last, so it wins over the SDK's own
+    headers.set("user-agent", CLAUDE_CLI_USER_AGENT);
 
     // Strip structured-outputs betas that the API rejects with OAuth
     const beta = headers.get("anthropic-beta");
@@ -69,30 +71,22 @@ function createOAuthFetch() {
   };
 }
 
-export function createModel(maxTokens?: number) {
-  if (useOAuth) {
-    return new ChatAnthropic({
-      model: "claude-opus-4-6",
-      temperature: 0,
-      ...(maxTokens ? { maxTokens } : {}),
-      createClient: (opts) =>
-        new Anthropic({
-          ...opts,
-          authToken: process.env.ANTHROPIC_AUTH_TOKEN!,
-          defaultHeaders: {
-            ...opts.defaultHeaders,
-            "anthropic-beta": OAUTH_BETAS.join(","),
-            "user-agent": "claude-cli/2.1.62",
-            "x-app": "cli",
-          },
-          fetch: createOAuthFetch() as unknown as typeof fetch,
-        }),
-    });
-  }
+export function createModel() {
+  const base = { model: MODEL, temperature: 0, maxRetries: 2 };
+  if (!useOAuth) return new ChatAnthropic(base);
   return new ChatAnthropic({
-    model: "claude-opus-4-6",
-    temperature: 0,
-    ...(maxTokens ? { maxTokens } : {}),
+    ...base,
+    createClient: (opts) =>
+      new Anthropic({
+        ...opts,
+        authToken: process.env.ANTHROPIC_AUTH_TOKEN!,
+        defaultHeaders: {
+          ...opts.defaultHeaders,
+          "anthropic-beta": OAUTH_BETAS.join(","),
+          "x-app": "cli",
+        },
+        fetch: createOAuthFetch() as unknown as typeof fetch,
+      }),
   });
 }
 
@@ -102,23 +96,4 @@ export function createModel(maxTokens?: number) {
  */
 export function getSystemPromptPrefix(): string {
   return useOAuth ? `${CLAUDE_CODE_IDENTITY}\n\n` : "";
-}
-
-export function extractText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .filter((b: any) => b.type === "text")
-      .map((b: any) => b.text)
-      .join("");
-  }
-  return String(content);
-}
-
-export function parseJSON<T>(text: string): T {
-  const cleaned = text
-    .trim()
-    .replace(/^```json?\n?/, "")
-    .replace(/\n?```$/, "");
-  return JSON.parse(cleaned);
 }

@@ -57,7 +57,7 @@ cp backend/.env.example backend/.env
 ## Running
 
 ```bash
-# Terminal 1 — backend (port 8081)
+# Terminal 1 — backend (port 8082)
 cd backend && bun run dev
 
 # Terminal 2 — frontend (port 5173)

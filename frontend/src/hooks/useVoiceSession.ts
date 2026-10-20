@@ -1,61 +1,86 @@
-import { useReducer, useRef, useCallback, useState, useEffect } from "react";
-import { TTSPlayer } from "../features/audio/tts-player";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import * as api from "../features/api/client";
+import type { EndReason, HistoryMessage, SessionSummary } from "../features/api/types";
 import {
-  initAudioContext,
-  startMicrophone,
-  stopMicrophone,
+  acquireMic,
   getMicAnalyser,
+  initAudioContext,
+  startStreaming,
+  stopMicrophone,
 } from "../features/audio/mic-capture";
+import { TTSPlayer } from "../features/audio/tts-player";
+import { buildAgentSettings } from "../features/connection/agent-settings";
 import {
-  EVT_SETTINGS_APPLIED,
-  EVT_CONVERSATION_TEXT,
-  EVT_USER_STARTED_SPEAKING,
-  EVT_AGENT_STARTED_SPEAKING,
+  type AgentEvent,
+  type ClientMessage,
   EVT_AGENT_AUDIO_DONE,
-  EVT_END_OF_THOUGHT,
+  EVT_AGENT_STARTED_SPEAKING,
+  EVT_AGENT_THINKING,
+  EVT_CONVERSATION_TEXT,
+  EVT_ERROR,
   EVT_INJECTION_REFUSED,
+  EVT_USER_STARTED_SPEAKING,
+  EVT_WARNING,
+  WARN_INJECTION_REFUSED_PREFIX,
 } from "../features/connection/protocol";
-import { voiceSessionReducer, initialState, type VoiceSessionState } from "./voiceSessionReducer";
+import {
+  type AgentState,
+  formatEntryContent,
+  type SessionConfig,
+  type SystemEntryKind,
+  type TranscriptEntry,
+} from "./types";
+import { useSessionPacing } from "./useSessionPacing";
+import { initialState, type VoiceSessionState, voiceSessionReducer } from "./voiceSessionReducer";
 
-export interface TranscriptItem {
-  id: number;
-  text: string;
-  isFinal: boolean;
-  isAgent: boolean;
-  timestamp: string;
-}
-
-export interface SessionConfig {
-  ttsVoice: string;
-  candidate: string;
-  interviewer: string;
-  position: string;
-  positionDescription: string;
-  mode: "practice" | "interview";
-  durationMinutes: number | null;
-}
-
-export interface SessionSummary {
-  score: number;
-  strengths: string[];
-  needsWork: string[];
-  nextSteps: string[];
-  summary: string;
-}
-
-export type ConnectionState = "disconnected" | "connecting" | "connected";
-export type AgentState = "LISTENING" | "THINKING" | "SPEAKING";
+const AGENT_URL = "wss://agent.deepgram.com/v1/agent/converse";
+// Deepgram closes a socket that gets neither audio nor a KeepAlive for ~10s
+const KEEPALIVE_INTERVAL_MS = 8_000;
+const CONNECT_TIMEOUT_MS = 15_000;
 
 let nextId = 0;
 
-const KEEPALIVE_INTERVAL_MS = 10_000;
-const SILENCE_TIMEOUT_MS = 15_000;
-const MAX_NUDGES_BEFORE_WRAP_UP = 3;
+/** The backend's history format */
+const toHistory = (transcript: TranscriptEntry[]): HistoryMessage[] =>
+  transcript.map((e) => ({ role: e.role, content: formatEntryContent(e) }));
 
-export function useVoiceSession() {
+/** Deepgram Error/Warning payloads have used both `description` and `message` */
+const describeAgentNotice = (data: AgentEvent) =>
+  `${data.description || data.message || "(no description)"}${data.code ? ` (${data.code})` : ""}`;
+
+function describeStartupError(err: unknown, agentError: string | null): string {
+  // getUserMedia failures
+  if (err instanceof DOMException) {
+    switch (err.name) {
+      case "NotAllowedError":
+      case "SecurityError":
+        return "Microphone access was blocked. Allow microphone access for this site in your browser settings, then try again.";
+      case "NotFoundError":
+        return "No microphone was found. Connect one and try again.";
+      case "NotReadableError":
+        return "Your microphone couldn't be started. It may be in use by another app.";
+    }
+  }
+  // Deepgram usually explains a rejected session in an Error message before closing
+  if (agentError) return `The voice service reported an error: ${agentError}`;
+  return err instanceof Error ? err.message : "Something went wrong while starting the interview.";
+}
+
+interface VoiceSessionOptions {
+  /** Called once when the session ends without the user asking: time up or connection lost */
+  onSessionEnded: (reason: EndReason) => void;
+}
+
+export function useVoiceSession({ onSessionEnded }: VoiceSessionOptions) {
   const [state, dispatch] = useReducer(voiceSessionReducer, initialState);
+  // Socket and timer callbacks outlive renders and must read current values
   const stateRef = useRef<VoiceSessionState>(initialState);
   stateRef.current = state;
+  // stateRef only catches up on the next render, but socket events can arrive
+  // back to back; agent-state guards read this, kept in step by setAgentState
+  const agentStateRef = useRef<AgentState>(initialState.agentState);
+  const onSessionEndedRef = useRef(onSessionEnded);
+  onSessionEndedRef.current = onSessionEnded;
 
   const [agentAnalyser, setAgentAnalyser] = useState<AnalyserNode | null>(null);
   const [userAnalyser, setUserAnalyser] = useState<AnalyserNode | null>(null);
@@ -63,396 +88,410 @@ export function useVoiceSession() {
   const wsRef = useRef<WebSocket | null>(null);
   const ttsRef = useRef<TTSPlayer>(new TTSPlayer());
   const startTimeRef = useRef<number>(0);
+  // Bumped by teardown so an in-flight connect() knows it has been superseded
+  const connectGenRef = useRef(0);
+  // Only a session that finished connecting can be "dropped"
+  const liveRef = useRef(false);
+  // The user and an automatic end can race; only one save goes out per session
+  const endPromiseRef = useRef<Promise<SessionSummary | null> | null>(null);
+  const lastAgentErrorRef = useRef<string | null>(null);
+  // Injected agent messages are logged as system entries; skip their assistant echo
+  const pendingEchoesRef = useRef<string[]>([]);
+  // Drop in-flight TTS frames from a response the user barged in on
+  const discardAudioRef = useRef<boolean>(false);
   const keepAliveRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const nudgeCountRef = useRef<number>(0);
   const waitingForAgentAudioDrainRef = useRef<boolean>(false);
-  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const wrapUpSentRef = useRef<boolean>(false);
-  const autoEndTriggeredRef = useRef<boolean>(false);
-  const onAutoEndRef = useRef<(() => void) | null>(null);
+  // Agent state is LISTENING both while the user talks and while the floor sits silent
+  const userSpeakingRef = useRef<boolean>(false);
 
-  const clearSilenceTimer = useCallback(() => {
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
+  const setAgentState = useCallback((agentState: AgentState) => {
+    agentStateRef.current = agentState;
+    dispatch({ type: "SET_AGENT_STATE", agentState });
   }, []);
 
-  const resetSilenceTimer = useCallback(() => {
-    clearSilenceTimer();
+  const addSystemEntry = useCallback((kind: SystemEntryKind, content: string) => {
+    dispatch({
+      type: "ADD_TRANSCRIPT",
+      entry: { id: nextId++, role: "system", kind, content, at: Date.now() },
+    });
+  }, []);
+
+  const send = useCallback((msg: ClientMessage) => {
     const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    if (msg.type !== "KeepAlive") console.log(msg);
+    ws.send(JSON.stringify(msg));
+    if (msg.type === "InjectAgentMessage") pendingEchoesRef.current.push(msg.message);
+    return true;
+  }, []);
 
-    silenceTimerRef.current = setTimeout(() => {
-      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-      if (waitingForAgentAudioDrainRef.current) return;
-      if (stateRef.current.agentState !== "LISTENING") return;
-      if (ttsRef.current.remainingTime() > 0) return;
+  const pacing = useSessionPacing({
+    send,
+    log: addSystemEntry,
+    isAwaitingUser: () =>
+      agentStateRef.current === "LISTENING" &&
+      !userSpeakingRef.current &&
+      !waitingForAgentAudioDrainRef.current &&
+      ttsRef.current.remainingTime() <= 0,
+    onTick: (seconds) => dispatch({ type: "SET_ELAPSED", seconds }),
+    onThinkingStalled: () => {
+      if (agentStateRef.current === "THINKING") setAgentState("LISTENING");
+    },
+    onTimeUp: () => dispatch({ type: "SESSION_ENDED", reason: "time" }),
+  });
 
-      const content =
-        nudgeCountRef.current >= MAX_NUDGES_BEFORE_WRAP_UP
-          ? "It seems like you might need a moment. Would you like to continue, or shall we wrap up for today?"
-          : "Take your time. Would you like me to rephrase the question?";
-
-      console.log({ type: "InjectAgentMessage", content });
-      wsRef.current.send(JSON.stringify({ type: "InjectAgentMessage", content }));
-      nudgeCountRef.current++;
-    }, SILENCE_TIMEOUT_MS);
-  }, [clearSilenceTimer]);
+  // Notified from an effect, not inline, so the callback sees the final
+  // transcript (e.g. the connection-lost entry) when it saves the session
+  useEffect(() => {
+    if (state.endedBy) onSessionEndedRef.current(state.endedBy);
+  }, [state.endedBy]);
 
   useEffect(() => {
     const tts = ttsRef.current;
 
     tts.onPlayStart = () => {
-      dispatch({ type: "AGENT_SPEAKING" });
-      clearSilenceTimer();
+      setAgentState("SPEAKING");
+      pacing.onAgentSpeaking();
     };
 
     tts.onPlayStop = () => {
       if (!waitingForAgentAudioDrainRef.current) return;
       waitingForAgentAudioDrainRef.current = false;
-      dispatch({ type: "AGENT_LISTENING" });
-      resetSilenceTimer();
+      setAgentState("LISTENING");
+      pacing.onAgentDone();
     };
 
     return () => {
       tts.onPlayStart = null;
       tts.onPlayStop = null;
     };
-  }, [clearSilenceTimer, resetSilenceTimer]);
+  }, [pacing, setAgentState]);
+
+  // Deepgram refuses an injection either as InjectionRefused or as a Warning.
+  // Nothing pending means this one was already handled (or the user's turn
+  // cleared it), so a refusal reported twice is only acted on once.
+  const handleInjectionRefused = useCallback(
+    (detail: string) => {
+      if (pendingEchoesRef.current.length === 0) return;
+      // The refused message will never be echoed
+      pendingEchoesRef.current.shift();
+      addSystemEntry("injection-refused", detail);
+      // Try again after another silence, unless a turn is under way: re-arming
+      // would also clear the stall timer of a pending reply, or nudge mid-answer
+      if (agentStateRef.current === "LISTENING" && !userSpeakingRef.current) pacing.onAgentDone();
+    },
+    [pacing, addSystemEntry],
+  );
 
   const handleMessage = useCallback(
     (event: MessageEvent) => {
+      // Frames still queued on a socket we've torn down must not touch the next session
+      if (event.currentTarget !== wsRef.current) return;
       // Binary = TTS audio from Deepgram agent
       if (event.data instanceof ArrayBuffer) {
-        ttsRef.current.playChunk(event.data);
+        if (!discardAudioRef.current) ttsRef.current.playChunk(event.data);
         return;
       }
 
+      let data: AgentEvent;
       try {
-        const data = JSON.parse(event.data);
-
-        switch (data.type) {
-          case EVT_SETTINGS_APPLIED:
-            dispatch({ type: "SETTINGS_APPLIED" });
-            // Trigger initial greeting via InjectAgentMessage (bypasses LLM, goes straight to TTS)
-            if (wsRef.current?.readyState === WebSocket.OPEN) {
-              wsRef.current.send(
-                JSON.stringify({
-                  type: "InjectAgentMessage",
-                  content:
-                    "Hello! Thanks for joining. To get started, could you tell me a little about yourself?",
-                }),
-              );
-            }
-            break;
-
-          case EVT_CONVERSATION_TEXT: {
-            const isAgent = data.role === "assistant";
-            const item: TranscriptItem = {
-              id: nextId++,
-              text: data.content,
-              isFinal: true,
-              isAgent,
-              timestamp: (isAgent ? "AI - " : "") + new Date().toLocaleTimeString(),
-            };
-            dispatch({
-              type: "ADD_CONVERSATION_TEXT",
-              item,
-              role: data.role,
-              content: data.content,
-            });
-            // User finished an utterance — start silence timer in case
-            // the agent doesn't respond (e.g. utterance too short).
-            // Timer is cleared when agent starts speaking.
-            if (!isAgent && ttsRef.current.remainingTime() <= 0) resetSilenceTimer();
-            break;
-          }
-
-          case EVT_USER_STARTED_SPEAKING:
-            dispatch({ type: "AGENT_LISTENING" });
-            waitingForAgentAudioDrainRef.current = false;
-            ttsRef.current.stop();
-            nudgeCountRef.current = 0;
-            clearSilenceTimer();
-            break;
-
-          case EVT_AGENT_STARTED_SPEAKING:
-            dispatch({ type: "AGENT_SPEAKING" });
-            waitingForAgentAudioDrainRef.current = false;
-            clearSilenceTimer();
-            break;
-
-          case EVT_AGENT_AUDIO_DONE: {
-            // Wait until local playback is fully drained before opening the
-            // response window for silence nudges.
-            waitingForAgentAudioDrainRef.current = true;
-            if (ttsRef.current.remainingTime() <= 0) {
-              waitingForAgentAudioDrainRef.current = false;
-              dispatch({ type: "AGENT_LISTENING" });
-              resetSilenceTimer();
-            }
-            break;
-          }
-
-          case EVT_INJECTION_REFUSED:
-            resetSilenceTimer();
-            break;
-
-          case EVT_END_OF_THOUGHT:
-            // Agent finished thinking, will start speaking soon
-            break;
-        }
+        data = JSON.parse(event.data);
       } catch (error) {
         console.error("Error parsing message:", error);
-      }
-    },
-    [resetSilenceTimer, clearSilenceTimer],
-  );
-
-  const setDuration = useCallback((durationMinutes: number | null) => {
-    dispatch({ type: "SET_DURATION", durationMinutes });
-    // Reset wrap-up flag so a new threshold is respected
-    wrapUpSentRef.current = false;
-    autoEndTriggeredRef.current = false;
-  }, []);
-
-  // Elapsed time tick + duration enforcement
-  useEffect(() => {
-    if (state.connectionState !== "connected") return;
-
-    tickRef.current = setInterval(() => {
-      dispatch({ type: "TICK_ELAPSED" });
-
-      const current = stateRef.current;
-      const duration = current.activeConfig?.durationMinutes;
-      if (!duration) return;
-
-      const totalSeconds = duration * 60;
-      const elapsed = current.elapsedSeconds + 1; // +1 because dispatch hasn't flushed yet
-      const wrapUpAt = Math.floor(totalSeconds * 0.8);
-
-      // Wrap-up nudge at 80%
-      if (
-        !wrapUpSentRef.current &&
-        elapsed >= wrapUpAt &&
-        wsRef.current?.readyState === WebSocket.OPEN
-      ) {
-        wrapUpSentRef.current = true;
-        const remaining = Math.ceil((totalSeconds - elapsed) / 60);
-        wsRef.current.send(
-          JSON.stringify({
-            type: "InjectAgentMessage",
-            content: `We have about ${remaining} minute${remaining !== 1 ? "s" : ""} left. Please wrap up with a final question and then close the interview naturally.`,
-          }),
-        );
+        return;
       }
 
-      // Hard cutoff at 100%
-      if (!autoEndTriggeredRef.current && elapsed >= totalSeconds) {
-        autoEndTriggeredRef.current = true;
-        onAutoEndRef.current?.();
-      }
-    }, 1000);
-
-    return () => {
-      if (tickRef.current) {
-        clearInterval(tickRef.current);
-        tickRef.current = null;
-      }
-    };
-  }, [state.connectionState]);
-
-  const connect = useCallback(
-    async (config: SessionConfig) => {
-      dispatch({ type: "CONNECT_START" });
-      startTimeRef.current = Date.now();
-      clearSilenceTimer();
-      waitingForAgentAudioDrainRef.current = false;
-      nudgeCountRef.current = 0;
-      wrapUpSentRef.current = false;
-      autoEndTriggeredRef.current = false;
-
-      try {
-        // 1. Fetch system prompt
-        const promptBody: Record<string, string | number> = {
-          candidate: config.candidate,
-          interviewer: config.interviewer,
-          mode: config.mode,
-        };
-        if (config.position) promptBody.position = config.position;
-        if (config.positionDescription) promptBody.positionDescription = config.positionDescription;
-        if (config.durationMinutes) promptBody.durationMinutes = config.durationMinutes;
-        const promptRes = await fetch("api/prompt", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(promptBody),
-        });
-        if (!promptRes.ok) throw new Error(`Prompt fetch failed: ${promptRes.status}`);
-        const { prompt } = await promptRes.json();
-
-        // 2. Fetch Deepgram token
-        const tokenRes = await fetch("api/deepgram-token");
-        if (!tokenRes.ok) throw new Error(`Token fetch failed: ${tokenRes.status}`);
-        const { access_token } = await tokenRes.json();
-
-        // 3. Init TTS player and audio context
-        await ttsRef.current.init();
-        await initAudioContext();
-
-        // 4. Connect to Deepgram Voice Agent
-        const ws = new WebSocket("wss://agent.deepgram.com/v1/agent/converse", [
-          "bearer",
-          access_token,
-        ]);
-        ws.binaryType = "arraybuffer";
-        wsRef.current = ws;
-
-        await new Promise<void>((resolve, reject) => {
-          ws.onopen = () => {
-            // Send Settings message
-            ws.send(
-              JSON.stringify({
-                type: "Settings",
-                audio: {
-                  input: { encoding: "linear16", sample_rate: 16000 },
-                  output: {
-                    encoding: "linear16",
-                    sample_rate: 24000,
-                    container: "none",
-                  },
-                },
-                agent: {
-                  listen: {
-                    provider: { type: "deepgram", model: "nova-3" },
-                  },
-                  think: {
-                    provider: {
-                      type: "google",
-                      model: "gemini-3-flash-preview",
-                    },
-                    prompt,
-                  },
-                  speak: {
-                    provider: {
-                      type: "deepgram",
-                      model: `aura-2-${config.ttsVoice || "thalia"}-en`,
-                    },
-                  },
-                },
-              }),
-            );
-            resolve();
-          };
-          ws.onerror = (e) => reject(e);
-          ws.onmessage = handleMessage;
-          ws.onclose = () => {
-            wsRef.current = null;
-            if (keepAliveRef.current) {
-              clearInterval(keepAliveRef.current);
-              keepAliveRef.current = null;
+      switch (data.type) {
+        case EVT_CONVERSATION_TEXT: {
+          const role = data.role === "assistant" ? "assistant" : "user";
+          const content = data.content ?? "";
+          if (role === "assistant") {
+            discardAudioRef.current = false;
+            const echoIdx = pendingEchoesRef.current.indexOf(content);
+            if (echoIdx !== -1) {
+              pendingEchoesRef.current.splice(echoIdx, 1);
+              // Only now is the nudge known to be spoken; pacing logs it as a system entry
+              pacing.onNudgeSpoken(content);
+              break;
             }
-            dispatch({ type: "DISCONNECT" });
-          };
-        });
-
-        // 5. Start KeepAlive interval
-        keepAliveRef.current = setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "KeepAlive" }));
           }
-        }, KEEPALIVE_INTERVAL_MS);
-
-        dispatch({ type: "CONNECT_SUCCESS", config });
-
-        // 6. Start microphone — stream audio to Deepgram
-        await startMicrophone((buffer: ArrayBuffer) => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(buffer);
+          dispatch({
+            type: "ADD_TRANSCRIPT",
+            entry: { id: nextId++, role, content, at: Date.now() },
+          });
+          if (role === "user") {
+            userSpeakingRef.current = false;
+            // Echoes arrive right after injection — anything still pending won't match
+            pendingEchoesRef.current = [];
+            // User text only arrives once Flux has detected end of turn, so the
+            // agent is now working on its reply — unless its audio already owns the state
+            if (agentStateRef.current !== "SPEAKING") {
+              setAgentState("THINKING");
+              pacing.onUserTurnEnd();
+            }
           }
-        });
+          break;
+        }
 
-        dispatch({ type: "MIC_ACTIVE", active: true });
+        case EVT_AGENT_THINKING:
+          // Can arrive mid-reply (e.g. around a function call); the reply's audio still owns the state
+          if (agentStateRef.current === "SPEAKING") break;
+          setAgentState("THINKING");
+          pacing.onUserTurnEnd();
+          break;
 
-        setAgentAnalyser(ttsRef.current.getAnalyser());
-        setUserAnalyser(getMicAnalyser());
-      } catch (error) {
-        console.error("Connection error:", error);
-        dispatch({ type: "DISCONNECT" });
-        throw error;
+        case EVT_USER_STARTED_SPEAKING:
+          userSpeakingRef.current = true;
+          setAgentState("LISTENING");
+          discardAudioRef.current = true;
+          waitingForAgentAudioDrainRef.current = false;
+          ttsRef.current.stop();
+          pacing.onUserSpeaking();
+          break;
+
+        case EVT_AGENT_STARTED_SPEAKING:
+          discardAudioRef.current = false;
+          setAgentState("SPEAKING");
+          waitingForAgentAudioDrainRef.current = false;
+          pacing.onAgentSpeaking();
+          break;
+
+        case EVT_AGENT_AUDIO_DONE:
+          // The user barged in on this reply: its audio was dropped and the
+          // floor is already theirs, so there's no silence to time
+          if (discardAudioRef.current) {
+            waitingForAgentAudioDrainRef.current = false;
+            break;
+          }
+          // Wait until local playback is fully drained before opening the
+          // response window for silence nudges.
+          waitingForAgentAudioDrainRef.current = true;
+          if (ttsRef.current.remainingTime() <= 0) {
+            waitingForAgentAudioDrainRef.current = false;
+            setAgentState("LISTENING");
+            pacing.onAgentDone();
+          }
+          break;
+
+        case EVT_INJECTION_REFUSED:
+          handleInjectionRefused(data.message || "(no message)");
+          break;
+
+        case EVT_WARNING:
+          console.warn("Deepgram warning:", data);
+          if (data.code?.startsWith(WARN_INJECTION_REFUSED_PREFIX)) {
+            handleInjectionRefused(describeAgentNotice(data));
+          } else {
+            addSystemEntry("warning", describeAgentNotice(data));
+          }
+          break;
+
+        case EVT_ERROR: {
+          console.error("Deepgram error:", data);
+          const message = describeAgentNotice(data);
+          lastAgentErrorRef.current = message;
+          addSystemEntry("error", message);
+          dispatch({ type: "SET_ERROR", message });
+          // A failed reply would otherwise leave the agent "thinking" forever
+          if (agentStateRef.current === "THINKING") {
+            setAgentState("LISTENING");
+            pacing.onAgentDone();
+          }
+          break;
+        }
       }
     },
-    [handleMessage, clearSilenceTimer],
+    [pacing, addSystemEntry, setAgentState, handleInjectionRefused],
   );
 
-  const disconnect = useCallback(() => {
-    clearSilenceTimer();
+  // Release everything a session holds. Leaves reducer state (transcript, config) intact.
+  const teardown = useCallback(() => {
+    connectGenRef.current++;
+    liveRef.current = false;
+    pacing.stop();
+    // The DISCONNECT / CONNECT_START that follows resets the reducer's copy
+    agentStateRef.current = "LISTENING";
     waitingForAgentAudioDrainRef.current = false;
+    userSpeakingRef.current = false;
+    discardAudioRef.current = false;
+    pendingEchoesRef.current = [];
     if (keepAliveRef.current) {
       clearInterval(keepAliveRef.current);
       keepAliveRef.current = null;
     }
-    if (tickRef.current) {
-      clearInterval(tickRef.current);
-      tickRef.current = null;
-    }
-    if (wsRef.current) {
-      wsRef.current.close(1000, "User disconnected");
-      wsRef.current = null;
-    }
+    const ws = wsRef.current;
+    wsRef.current = null;
+    if (ws && ws.readyState !== WebSocket.CLOSED) ws.close(1000, "User disconnected");
     ttsRef.current.stop();
     stopMicrophone();
     setAgentAnalyser(null);
     setUserAnalyser(null);
+  }, [pacing]);
+
+  const disconnect = useCallback(() => {
+    teardown();
     dispatch({ type: "DISCONNECT" });
-  }, [clearSilenceTimer]);
+  }, [teardown]);
+
+  /** Rejects with an Error whose message can be shown to the user as-is. */
+  const connect = useCallback(
+    async (config: SessionConfig) => {
+      teardown();
+      const generation = connectGenRef.current;
+      const superseded = () => generation !== connectGenRef.current;
+      const assertCurrent = () => {
+        if (superseded()) throw new Error("The connection closed while starting the interview.");
+      };
+      dispatch({ type: "CONNECT_START" });
+      endPromiseRef.current = null;
+      lastAgentErrorRef.current = null;
+
+      try {
+        // 1. Audio contexts and mic first. The contexts must be created
+        //    synchronously inside the click's user activation (Safari), and
+        //    asking for the mic before the socket opens keeps the permission
+        //    prompt from running over the greeting. The stream is held by
+        //    mic-capture, so teardown stops it on any failure from here on.
+        const [, , micStream] = await Promise.all([
+          ttsRef.current.init(),
+          initAudioContext(),
+          acquireMic(),
+        ]);
+        assertCurrent();
+        setAgentAnalyser(ttsRef.current.getAnalyser());
+
+        // 2. System prompt and greeting
+        const { prompt, greeting } = await api.fetchPrompt({
+          ...api.toSessionParams(config),
+          positionDescription: config.positionDescription || undefined,
+          durationMinutes: config.durationMinutes || undefined,
+        });
+
+        // 3. Deepgram token
+        const token = await api.fetchDeepgramToken();
+        assertCurrent();
+
+        // 4. Connect to Deepgram Voice Agent
+        const ws = new WebSocket(AGENT_URL, ["bearer", token]);
+        ws.binaryType = "arraybuffer";
+        wsRef.current = ws;
+
+        await new Promise<void>((resolve, reject) => {
+          const timeout = setTimeout(
+            () => reject(new Error("Timed out connecting to the voice service.")),
+            CONNECT_TIMEOUT_MS,
+          );
+          ws.addEventListener("open", () => {
+            clearTimeout(timeout);
+            ws.send(
+              JSON.stringify(buildAgentSettings({ prompt, greeting, voice: config.ttsVoice })),
+            );
+            // Don't wait a full interval: mic audio only starts flowing after this resolves
+            ws.send(JSON.stringify({ type: "KeepAlive" } satisfies ClientMessage));
+            resolve();
+          });
+          ws.addEventListener("error", (e) => {
+            console.error("WebSocket error:", e);
+            clearTimeout(timeout);
+            reject(new Error("Couldn't connect to the voice service."));
+          });
+          ws.addEventListener("message", handleMessage);
+          ws.addEventListener("close", (e) => {
+            clearTimeout(timeout);
+            // No-op once resolved; covers a close before open
+            reject(new Error(`The voice service closed the connection (${e.code}).`));
+            // A late close from a previous socket must not tear down the current session
+            if (wsRef.current !== ws) return;
+            const wasLive = liveRef.current;
+            console.warn(`WebSocket closed unexpectedly: ${e.code} ${e.reason}`);
+            addSystemEntry(
+              "connection-lost",
+              `Connection closed (${e.code}${e.reason ? `: ${e.reason}` : ""})`,
+            );
+            teardown();
+            dispatch({ type: "DISCONNECT" });
+            // Before that, connect() is still running and reports the failure itself
+            if (wasLive) dispatch({ type: "SESSION_ENDED", reason: "dropped" });
+          });
+        });
+        assertCurrent();
+
+        // 5. KeepAlive
+        keepAliveRef.current = setInterval(
+          () => send({ type: "KeepAlive" }),
+          KEEPALIVE_INTERVAL_MS,
+        );
+
+        // 6. Stream the already-granted microphone to Deepgram
+        await startStreaming(micStream, (buffer: ArrayBuffer) => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(buffer);
+        });
+        assertCurrent();
+        setUserAnalyser(getMicAnalyser());
+
+        startTimeRef.current = Date.now();
+        liveRef.current = true;
+        pacing.start(startTimeRef.current, config.durationMinutes);
+        dispatch({ type: "CONNECT_SUCCESS", config });
+      } catch (error) {
+        console.error("Connection error:", error);
+        // Otherwise whoever superseded us (teardown, socket close, a newer connect) owns cleanup
+        if (!superseded()) disconnect();
+        throw new Error(describeStartupError(error, lastAgentErrorRef.current), { cause: error });
+      }
+    },
+    [handleMessage, teardown, disconnect, addSystemEntry, send, pacing],
+  );
+
+  // Release mic/socket if the component unmounts mid-session
+  useEffect(() => teardown, [teardown]);
 
   const endSession = useCallback(
-    async (endReason: "user" | "time"): Promise<SessionSummary | null> => {
-      const currentState = stateRef.current;
-      if (!currentState.activeConfig) return null;
-
-      const history = currentState.conversationHistory;
+    (endReason: EndReason): Promise<SessionSummary | null> => {
+      if (endPromiseRef.current) return endPromiseRef.current;
+      const { activeConfig, transcript, durationMinutes } = stateRef.current;
+      if (!activeConfig) return Promise.resolve(null);
 
       disconnect();
 
-      if (history.length === 0) return null;
-
-      const response = await fetch("api/session/end", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          candidate: currentState.activeConfig.candidate,
-          interviewer: currentState.activeConfig.interviewer,
-          position: currentState.activeConfig.position || undefined,
-          mode: currentState.activeConfig.mode,
-          startTime: startTimeRef.current,
-          endReason,
-          durationMinutes: currentState.activeConfig.durationMinutes || undefined,
-          history,
-        }),
-      });
-
-      if (!response.ok) throw new Error("Failed to end session");
-      return response.json();
+      endPromiseRef.current =
+        transcript.length === 0
+          ? Promise.resolve(null)
+          : api.endSession({
+              ...api.toSessionParams(activeConfig),
+              startTime: startTimeRef.current,
+              endReason,
+              durationMinutes: durationMinutes || undefined,
+              history: toHistory(transcript),
+            });
+      return endPromiseRef.current;
     },
     [disconnect],
   );
 
+  const setDuration = useCallback(
+    (durationMinutes: number | null) => {
+      dispatch({ type: "SET_DURATION", durationMinutes });
+      pacing.setDuration(durationMinutes);
+    },
+    [pacing],
+  );
+
+  const dismissError = useCallback(() => dispatch({ type: "SET_ERROR", message: null }), []);
+
   return {
     connectionState: state.connectionState,
     agentState: state.agentState,
-    micActive: state.micActive,
-    transcripts: state.transcripts,
+    transcript: state.transcript,
     activeConfig: state.activeConfig,
+    durationMinutes: state.durationMinutes,
     elapsedSeconds: state.elapsedSeconds,
+    error: state.error,
     agentAnalyser,
     userAnalyser,
     connect,
-    disconnect,
     endSession,
     setDuration,
-    onAutoEndRef,
+    dismissError,
   };
 }

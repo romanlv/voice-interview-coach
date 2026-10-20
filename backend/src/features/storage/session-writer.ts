@@ -1,31 +1,28 @@
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { SessionEndRequest } from "../session/params.ts";
+import { CANDIDATES_DIR } from "./paths.ts";
 
-const DATA_DIR = resolve(import.meta.dir, "../../../../data/candidates");
+const pad = (n: number) => String(n).padStart(2, "0");
 
-interface SessionData {
-  candidate: string;
-  interviewer: string;
-  position?: string;
-  mode: string;
-  startTime: number;
-  endReason: "user" | "time";
-  durationMinutes?: number;
-  history: { role: string; content: string }[];
-}
+// Filenames are YYYY-MM-DD-HHmm[-N].md. Compare without ".md" so a same-minute "-N" suffix
+// sorts after its base name.
+const stem = (name: string) => name.slice(0, -".md".length);
+export const compareSessionFiles = (a: string, b: string) => (stem(a) < stem(b) ? -1 : 1);
 
-export async function saveSession(data: SessionData): Promise<string> {
-  const dir = resolve(DATA_DIR, data.candidate, "sessions");
+/** Writes the transcript as markdown with YAML frontmatter; returns the file path. */
+export async function saveSession(data: SessionEndRequest): Promise<string> {
+  const dir = resolve(CANDIDATES_DIR, data.candidate, "sessions");
   await mkdir(dir, { recursive: true });
 
   const date = new Date(data.startTime);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const filename = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}.md`;
+  const base = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
 
   const elapsed = Math.round((Date.now() - data.startTime) / 1000);
   const elapsedMin = Math.floor(elapsed / 60);
   const elapsedSec = elapsed % 60;
 
+  // Values are validated slugs/enums (see params.ts), so they can't inject extra YAML keys
   const frontmatter = [
     "---",
     `interviewer: ${data.interviewer}`,
@@ -54,13 +51,19 @@ export async function saveSession(data: SessionData): Promise<string> {
 
   const transcript = merged
     .map((m) => {
-      const label = m.role === "user" ? "Candidate" : "Interviewer";
+      const label =
+        m.role === "user" ? "Candidate" : m.role === "system" ? "System" : "Interviewer";
       return `${label}:\n${m.lines.join("\n")}`;
     })
     .join("\n\n");
 
   const content = `${frontmatter}\n\n${transcript}\n`;
-  const path = resolve(dir, filename);
+  // Two sessions started in the same minute must not overwrite each other
+  let path = resolve(dir, `${base}.md`);
+  // oxlint-disable-next-line no-await-in-loop -- each probe depends on the previous one
+  for (let n = 2; await Bun.file(path).exists(); n++) {
+    path = resolve(dir, `${base}-${n}.md`);
+  }
   await Bun.write(path, content);
   return path;
 }

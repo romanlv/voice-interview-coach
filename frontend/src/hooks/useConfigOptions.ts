@@ -1,23 +1,17 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { type Catalog, fetchCatalog } from "../features/api/client";
 
-export function useConfigOptions() {
-  const [candidates, setCandidates] = useState<string[]>([]);
-  const [interviewers, setInterviewers] = useState<string[]>([]);
-  const [positions, setPositions] = useState<string[]>([]);
+const EMPTY: Catalog = { candidates: [], interviewers: [], positions: [] };
+
+export function useConfigOptions(): Catalog & { error: string | null } {
+  const [catalog, setCatalog] = useState(EMPTY);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([
-      fetch("api/candidates").then((r) => r.json()),
-      fetch("api/interviewers").then((r) => r.json()),
-      fetch("api/positions").then((r) => r.json()),
-    ])
-      .then(([c, i, p]) => {
-        setCandidates(c);
-        setInterviewers(i);
-        setPositions(p);
-      })
-      .catch(console.error);
+    fetchCatalog()
+      .then(setCatalog)
+      .catch((err: Error) => setError(err.message));
   }, []);
 
-  return { candidates, interviewers, positions };
+  return { ...catalog, error };
 }

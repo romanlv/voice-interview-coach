@@ -1,53 +1,24 @@
+const SAMPLE_RATE = 24000;
+// When the queue has drained, schedule the next chunk slightly ahead so a
+// late-arriving follow-up chunk lands seamlessly instead of leaving a gap
+const JITTER_LEAD_SECONDS = 0.06;
+
+/** Gapless playback of streamed linear16 24 kHz mono PCM. */
 export class TTSPlayer {
-  playbackCtx: AudioContext | null;
-  analyser: AnalyserNode | null;
-  nextPlayTime: number;
-  sources: AudioBufferSourceNode[];
-  remainder: Uint8Array | null;
-  onPlayStart: (() => void) | null;
-  onPlayStop: (() => void) | null;
-  _started: boolean;
-  _chunkCount: number;
+  onPlayStart: (() => void) | null = null;
+  onPlayStop: (() => void) | null = null;
 
-  constructor() {
-    this.playbackCtx = null;
-    this.analyser = null;
-    this.nextPlayTime = 0;
-    this.sources = [];
-    this.remainder = null;
-    this.onPlayStart = null;
-    this.onPlayStop = null;
-    this._started = false;
-    this._chunkCount = 0;
-  }
+  private ctx: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private nextPlayTime = 0;
+  private sources: AudioBufferSourceNode[] = [];
+  private remainder: Uint8Array | null = null;
+  private started = false;
 
+  /** Call from a user gesture (Safari) so the context starts unsuspended. */
   async init() {
-    if (!this.playbackCtx) {
-      this.playbackCtx = new ((window as any).AudioContext || (window as any).webkitAudioContext)({
-        sampleRate: 24000,
-      });
-    }
-    if (this.playbackCtx!.state === "suspended") {
-      await this.playbackCtx!.resume();
-    }
-    return this.playbackCtx;
-  }
-
-  _ensureContext(): AudioContext {
-    if (!this.playbackCtx) {
-      this.playbackCtx = new ((window as any).AudioContext || (window as any).webkitAudioContext)({
-        sampleRate: 24000,
-      });
-    }
-    const ctx = this.playbackCtx!;
-    if (ctx.state === "suspended") {
-      ctx.resume();
-    }
-    if (!this.analyser) {
-      this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 256;
-      this.analyser.connect(ctx.destination);
-    }
+    const ctx = this.ensureContext();
+    if (ctx.state === "suspended") await ctx.resume();
     return ctx;
   }
 
@@ -55,23 +26,28 @@ export class TTSPlayer {
     return this.analyser;
   }
 
-  playChunk(arrayBuffer: ArrayBuffer) {
-    if (!this._chunkCount) this._chunkCount = 0;
-    this._chunkCount++;
-    if (this._chunkCount <= 3) {
-      console.log(
-        `TTS chunk #${this._chunkCount}: ${arrayBuffer.byteLength} bytes, ctx state: ${this.playbackCtx?.state}`,
-      );
+  private ensureContext(): AudioContext {
+    if (!this.ctx) {
+      this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
+      // Created eagerly so consumers can grab it right after init(), before
+      // the first chunk arrives
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.connect(this.ctx.destination);
     }
-    const ctx = this._ensureContext();
+    if (this.ctx.state === "suspended") void this.ctx.resume();
+    return this.ctx;
+  }
+
+  playChunk(arrayBuffer: ArrayBuffer) {
+    const ctx = this.ensureContext();
 
     // Prepend any leftover byte from the previous chunk
     let bytes: Uint8Array;
     if (this.remainder) {
-      const combined = new Uint8Array(this.remainder.length + arrayBuffer.byteLength);
-      combined.set(this.remainder, 0);
-      combined.set(new Uint8Array(arrayBuffer), this.remainder.length);
-      bytes = combined;
+      bytes = new Uint8Array(this.remainder.length + arrayBuffer.byteLength);
+      bytes.set(this.remainder, 0);
+      bytes.set(new Uint8Array(arrayBuffer), this.remainder.length);
       this.remainder = null;
     } else {
       bytes = new Uint8Array(arrayBuffer);
@@ -88,51 +64,47 @@ export class TTSPlayer {
     }
 
     const int16 = new Int16Array(bytes.buffer, bytes.byteOffset, usable / 2);
-    const float32 = new Float32Array(int16.length);
+    const audioBuffer = ctx.createBuffer(1, int16.length, SAMPLE_RATE);
+    const channel = audioBuffer.getChannelData(0);
     for (let i = 0; i < int16.length; i++) {
-      float32[i] = int16[i] / 32768;
+      channel[i] = int16[i] / 32768;
     }
-
-    const audioBuffer = ctx.createBuffer(1, float32.length, 24000);
-    audioBuffer.getChannelData(0).set(float32);
 
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
-    source.connect(this.analyser || ctx.destination);
+    source.connect(this.analyser ?? ctx.destination);
 
     const now = ctx.currentTime;
-    const startTime = Math.max(now, this.nextPlayTime);
+    const startTime = this.nextPlayTime < now ? now + JITTER_LEAD_SECONDS : this.nextPlayTime;
     source.start(startTime);
     this.nextPlayTime = startTime + audioBuffer.duration;
-
     this.sources.push(source);
 
-    if (!this._started && this.onPlayStart) {
-      this._started = true;
-      this.onPlayStart();
+    if (!this.started) {
+      this.started = true;
+      this.onPlayStart?.();
     }
 
     source.onended = () => {
       const idx = this.sources.indexOf(source);
-      if (idx !== -1) this.sources.splice(idx, 1);
-      if (this.sources.length === 0 && this._started) {
-        this._started = false;
-        if (this.onPlayStop) this.onPlayStop();
+      // Not tracked means stop() already cleared it; a late onended from it
+      // must not end a newer utterance that has started since
+      if (idx === -1) return;
+      this.sources.splice(idx, 1);
+      if (this.sources.length === 0 && this.started) {
+        this.started = false;
+        this.onPlayStop?.();
       }
     };
   }
 
   /** Seconds of audio remaining in the playback buffer */
   remainingTime() {
-    if (!this.playbackCtx) return 0;
-    return Math.max(0, this.nextPlayTime - this.playbackCtx.currentTime);
+    if (!this.ctx) return 0;
+    return Math.max(0, this.nextPlayTime - this.ctx.currentTime);
   }
 
   stop() {
-    console.warn(
-      `[TTS] stop() called — ${this.sources.length} active sources, ${this._chunkCount} chunks received so far`,
-    );
-    console.trace("[TTS] stop() stacktrace");
     for (const source of this.sources) {
       try {
         source.stop();
@@ -143,8 +115,7 @@ export class TTSPlayer {
     this.sources = [];
     this.nextPlayTime = 0;
     this.remainder = null;
-    this._chunkCount = 0;
-    this._started = false;
-    if (this.onPlayStop) this.onPlayStop();
+    this.started = false;
+    this.onPlayStop?.();
   }
 }

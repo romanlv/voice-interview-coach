@@ -1,15 +1,16 @@
 {
   "private": true,
   "scripts": {
-    "dev": "concurrently -k -n backend,frontend -c blue,green \"bun run dev:backend\" \"bun run dev:frontend\"",
+    "start": "concurrently -k -n backend,frontend -c blue,green \"bun run dev:backend\" \"bun run dev:frontend\"",
     "dev:backend": "cd backend && bun run dev",
-    "dev:frontend": "wait-on tcp:8081 && cd frontend && bun run dev",
+    "dev:frontend": "wait-on tcp:8082 && cd frontend && bun run dev",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "typecheck": "cd backend && bun run typecheck && cd ../frontend && bunx tsc --noEmit",
-    "check": "bun run lint && bun run format:check && bun run typecheck"
+    "test": "cd backend && bun run test && cd ../frontend && bun run test",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.6",

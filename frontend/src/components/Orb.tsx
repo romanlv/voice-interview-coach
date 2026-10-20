@@ -1,4 +1,6 @@
 import { type FC, type MutableRefObject, useRef, useEffect } from "react";
+import { readVolume } from "../features/audio/analyser-volume";
+import type { AgentState as OrbStatus } from "../hooks/types";
 
 const PULSE_PERIOD_SECONDS = 3;
 const PULSE_SIZE_MULTIPLIER = 1.02;
@@ -16,13 +18,12 @@ const CHATTER_WINDOW_SIZE = 3;
 const FOCUS_SPEED_MULTIPLIER = 5;
 const FOCUS_SIZE_MULTIPLIER = 0.5;
 
-type OrbStatus = "LISTENING" | "THINKING" | "SPEAKING";
-
 interface Props {
   width: number;
   height: number;
-  agentVolume: number;
-  userVolume: number;
+  /** Sampled every frame inside the draw loop, so volume never touches React state; none = silent */
+  agentAnalyser?: AnalyserNode | null;
+  userAnalyser?: AnalyserNode | null;
   status: OrbStatus;
 }
 
@@ -53,6 +54,9 @@ interface Deflation {
 }
 
 interface Shape {
+  alive: boolean;
+  frame: number;
+  transitionFrame: number;
   generation: number;
   time: number;
   deflation: number;
@@ -245,8 +249,20 @@ const speechSimulation = (shape: ShapeRef, start: number): number =>
 const listeningSimulation = (shape: ShapeRef, start: number): number =>
   lerp(1, 1 / CHATTER_SIZE_MULTIPLIER, rollingAverage(shape.current.userNoise, start));
 
-const draw = (ctx: Context | null, shape: ShapeRef, last: number, now: number): void => {
-  if (!ctx) return;
+const draw = (
+  ctx: Context,
+  shape: ShapeRef,
+  sampleVolumes: () => [agent: number, user: number],
+  last: number,
+  now: number,
+): void => {
+  if (!shape.current.alive) return;
+  const [agentVolume, userVolume] = sampleVolumes();
+  shape.current.agentNoise.shift();
+  shape.current.agentNoise.push(agentVolume);
+  shape.current.userNoise.shift();
+  shape.current.userNoise.push(userVolume);
+
   shape.current.time +=
     (now - last) *
     lerp(1, FOCUS_SPEED_MULTIPLIER, shape.current.focus) *
@@ -296,8 +312,8 @@ const draw = (ctx: Context | null, shape: ShapeRef, last: number, now: number): 
     );
   });
 
-  requestAnimationFrame((t) => {
-    draw(ctx, shape, now, t);
+  shape.current.frame = requestAnimationFrame((t) => {
+    draw(ctx, shape, sampleVolumes, now, t);
   });
 };
 
@@ -331,7 +347,7 @@ const doTransition = (
   last: number,
   now: number = last,
 ) => {
-  if (shape.current.generation > generation) return;
+  if (!shape.current.alive || shape.current.generation > generation) return;
 
   const depth = deflationDepth(status);
   if (depth < shape.current.deflation) {
@@ -352,51 +368,60 @@ const doTransition = (
   }
 
   if (shape.current.deflation !== depth || shape.current.focus !== focus) {
-    requestAnimationFrame((ts) => {
+    shape.current.transitionFrame = requestAnimationFrame((ts) => {
       doTransition(generation, status, shape, now, ts);
     });
   }
 };
 
-const Orb: FC<Props> = ({ width, height, agentVolume, userVolume, status }) => {
+const Orb: FC<Props> = ({ width, height, agentAnalyser = null, userAnalyser = null, status }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shape = useRef<Shape>({
+    alive: false,
+    frame: 0,
+    transitionFrame: 0,
     generation: 0,
     time: 0,
     deflation: deflationDepth(status),
     focus: focusIntensity(status),
-    agentNoise: Array(LINE_COUNT + CHATTER_WINDOW_SIZE).fill(agentVolume),
-    userNoise: Array(LINE_COUNT + CHATTER_WINDOW_SIZE).fill(userVolume),
+    agentNoise: Array(LINE_COUNT + CHATTER_WINDOW_SIZE).fill(0),
+    userNoise: Array(LINE_COUNT + CHATTER_WINDOW_SIZE).fill(0),
   });
+  // The draw loop is started once; it reads the latest inputs through this ref
+  const inputs = useRef({ agentAnalyser, userAnalyser });
+  inputs.current = { agentAnalyser, userAnalyser };
 
   useEffect(() => {
-    if (canvas.current) {
-      const context = canvas.current.getContext("2d");
-      if (context) {
-        const now = performance.now();
-        requestAnimationFrame((t) => {
-          draw(context, shape, now, t);
-        });
-      }
-    }
+    const context = canvas.current?.getContext("2d");
+    if (!context) return;
+    const s = shape.current;
+    s.alive = true;
+    const sampleVolumes = (): [number, number] => {
+      const i = inputs.current;
+      return [
+        i.agentAnalyser ? readVolume(i.agentAnalyser) : 0,
+        i.userAnalyser ? readVolume(i.userAnalyser) : 0,
+      ];
+    };
+    const start = performance.now();
+    s.frame = requestAnimationFrame((t) => {
+      draw(context, shape, sampleVolumes, start, t);
+    });
+    return () => {
+      s.alive = false;
+      cancelAnimationFrame(s.frame);
+      cancelAnimationFrame(s.transitionFrame);
+    };
   }, []);
 
   useEffect(() => {
-    shape.current.generation += 1;
-    requestAnimationFrame((t) => {
-      doTransition(shape.current.generation, status, shape, t);
+    const s = shape.current;
+    s.generation += 1;
+    cancelAnimationFrame(s.transitionFrame);
+    s.transitionFrame = requestAnimationFrame((t) => {
+      doTransition(s.generation, status, shape, t);
     });
   }, [status]);
-
-  useEffect(() => {
-    shape.current.agentNoise.shift();
-    shape.current.agentNoise.push(agentVolume);
-  }, [agentVolume]);
-
-  useEffect(() => {
-    shape.current.userNoise.shift();
-    shape.current.userNoise.push(userVolume);
-  }, [userVolume]);
 
   return <canvas ref={canvas} width={width} height={height} />;
 };

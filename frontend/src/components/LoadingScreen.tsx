@@ -49,9 +49,9 @@ export default function LoadingScreen({ messages, rotateIntervalMs = 3500 }: Loa
 
   return (
     <div ref={containerRef} className="flex flex-1 flex-col items-center justify-center gap-8">
-      <Orb width={orbSize} height={orbSize} agentVolume={0} userVolume={0} status="THINKING" />
+      <Orb width={orbSize} height={orbSize} status="THINKING" />
       <p
-        className={`text-lg text-[#949498] transition-opacity duration-300 ${
+        className={`text-lg text-muted-foreground transition-opacity duration-300 ${
           visible ? "opacity-100" : "opacity-0"
         }`}
       >
