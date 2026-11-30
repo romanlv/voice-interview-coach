@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import * as api from "../features/api/client";
 import type { EndReason, HistoryMessage, SessionSummary } from "../features/api/types";
 import {
@@ -75,12 +75,16 @@ export function useVoiceSession({ onSessionEnded }: VoiceSessionOptions) {
   const [state, dispatch] = useReducer(voiceSessionReducer, initialState);
   // Socket and timer callbacks outlive renders and must read current values
   const stateRef = useRef<VoiceSessionState>(initialState);
-  stateRef.current = state;
+  useLayoutEffect(() => {
+    stateRef.current = state;
+  });
   // stateRef only catches up on the next render, but socket events can arrive
   // back to back; agent-state guards read this, kept in step by setAgentState
   const agentStateRef = useRef<AgentState>(initialState.agentState);
   const onSessionEndedRef = useRef(onSessionEnded);
-  onSessionEndedRef.current = onSessionEnded;
+  useLayoutEffect(() => {
+    onSessionEndedRef.current = onSessionEnded;
+  });
 
   const [agentAnalyser, setAgentAnalyser] = useState<AnalyserNode | null>(null);
   const [userAnalyser, setUserAnalyser] = useState<AnalyserNode | null>(null);

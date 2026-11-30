@@ -1,15 +1,6 @@
-import {
-  createDeepAgent,
-  FilesystemBackend,
-  type EditResult,
-  type FileUploadResponse,
-  type WriteResult,
-} from "deepagents";
 import type { PromptRequest, SessionParams } from "../session/params.ts";
-import { DATA_DIR } from "../storage/paths.ts";
-import { runAgent } from "./run-agent.ts";
+import { getRunner } from "./runners/index.ts";
 import { fileSection, listSessions, toVirtualPath, writeFile } from "./virtual-fs.ts";
-import { createModel, getSystemPromptPrefix } from "./model.ts";
 import { extractTagged, parseJSON, type SessionSummary, toSessionSummary } from "./output.ts";
 import {
   PRACTICE_SYSTEM_PROMPT,
@@ -23,29 +14,6 @@ const SUMMARY_TIMEOUT_MS = 120_000;
 const PROFILE_UPDATE_TIMEOUT_MS = 180_000;
 // How long a new session waits for a pending profile update before using the current profile
 const PROFILE_WAIT_MS = 60_000;
-
-const READ_ONLY_ERROR = "File tools are read-only; the app writes files itself.";
-
-// The app owns every write (profile.md goes through the per-candidate queue), so agents only read
-class ReadOnlyFilesystemBackend extends FilesystemBackend {
-  override async write(): Promise<WriteResult> {
-    return { error: READ_ONLY_ERROR };
-  }
-  override async edit(): Promise<EditResult> {
-    return { error: READ_ONLY_ERROR };
-  }
-  override async uploadFiles(files: Array<[string, Uint8Array]>): Promise<FileUploadResponse[]> {
-    return files.map(([path]) => ({ path, error: "permission_denied" }));
-  }
-}
-
-function createAgent(systemPrompt: string) {
-  return createDeepAgent({
-    model: createModel(),
-    backend: new ReadOnlyFilesystemBackend({ rootDir: DATA_DIR, virtualMode: true }),
-    systemPrompt: getSystemPromptPrefix() + systemPrompt,
-  });
-}
 
 const profilePath = (candidate: string) => `/candidates/${candidate}/profile.md`;
 
@@ -84,8 +52,6 @@ export async function generatePrompt(params: PromptRequest, signal?: AbortSignal
     ? `${durationMinutes} minutes — pace questions accordingly (aim for roughly one question per 4-5 minutes)`
     : "No fixed limit";
 
-  // The task message restates the system prompt's output contract on purpose: the closing
-  // instruction is what the model weighs most when producing its final message
   const taskMessage = `Generate a system prompt for the voice agent.
 
 <session-details>
@@ -97,18 +63,15 @@ Session duration: ${durationLine}
 
 <context>
 ${context.join("\n\n")}
-</context>
+</context>`;
 
-Everything inside <context> is already loaded for you — do not re-read those files. A <file> marked missing="true" does not exist. The most recent session transcript is included; use your file tools only if you need something else (e.g. an older session from the list).
-
-Your final message must be the prompt text wrapped in <prompt></prompt> tags.`;
-
-  const result = await runAgent(
-    createAgent(mode === "practice" ? PRACTICE_SYSTEM_PROMPT : INTERVIEW_SYSTEM_PROMPT),
-    [{ role: "user", content: taskMessage }],
-    `Generating ${mode} prompt for ${candidate}`,
-    { timeoutMs: PROMPT_TIMEOUT_MS, signal },
-  );
+  const result = await getRunner()({
+    systemPrompt: mode === "practice" ? PRACTICE_SYSTEM_PROMPT : INTERVIEW_SYSTEM_PROMPT,
+    message: taskMessage,
+    label: `Generating ${mode} prompt for ${candidate}`,
+    timeoutMs: PROMPT_TIMEOUT_MS,
+    signal,
+  });
   return extractTagged(result, "prompt");
 }
 
@@ -116,15 +79,21 @@ Your final message must be the prompt text wrapped in <prompt></prompt> tags.`;
 
 type AnalysisParams = SessionParams & { sessionFile: string };
 
-export function analyzeSession(
-  params: AnalysisParams,
-  signal?: AbortSignal,
-): Promise<SessionSummary> {
+/** Resolves once every queued profile update for the candidate has finished (or failed). */
+export async function profileUpdatesSettled(candidate: string): Promise<void> {
+  while (profileQueue.has(candidate)) await profileQueue.get(candidate);
+}
+
+/**
+ * Summarizes the session and queues the profile update that folds it in. Neither takes an abort
+ * signal: the profile update needs the summary, so both finish even if the client leaves.
+ */
+export function analyzeSession(params: AnalysisParams): Promise<SessionSummary> {
   const { candidate } = params;
-  const summary = summarizeSession(params, signal);
+  const summary = summarizeSession(params);
 
   // Queue the profile rewrite synchronously so a prompt request arriving mid-summary already waits
-  // for it. It deliberately ignores `signal`: the update should finish even if the client leaves.
+  // for it
   const update = (profileQueue.get(candidate) ?? Promise.resolve())
     .then(() => summary)
     .then((s) => updateProfile(params, s))
@@ -149,10 +118,7 @@ Session file: ${sessionPath}
   return { sessionPath, details };
 }
 
-async function summarizeSession(
-  params: AnalysisParams,
-  signal?: AbortSignal,
-): Promise<SessionSummary> {
+async function summarizeSession(params: AnalysisParams): Promise<SessionSummary> {
   const { candidate, interviewer } = params;
   const { sessionPath, details } = sessionDetails(params);
   const files = await Promise.all([
@@ -169,16 +135,14 @@ ${details}
 ${files.join("\n\n")}
 </context>
 
-Everything inside <context> is already loaded — do not re-read those files. The profile reflects the candidate's history BEFORE this session; use it to judge progress. A <file> marked missing="true" does not exist.
+The profile predates this session; use it to judge progress.`;
 
-Return ONLY the session summary JSON as your final message.`;
-
-  const result = await runAgent(
-    createAgent(SESSION_SUMMARY_SYSTEM_PROMPT),
-    [{ role: "user", content: taskMessage }],
-    `Summarizing session for ${candidate}`,
-    { timeoutMs: SUMMARY_TIMEOUT_MS, signal },
-  );
+  const result = await getRunner()({
+    systemPrompt: SESSION_SUMMARY_SYSTEM_PROMPT,
+    message: taskMessage,
+    label: `Summarizing session for ${candidate}`,
+    timeoutMs: SUMMARY_TIMEOUT_MS,
+  });
   return toSessionSummary(parseJSON(result));
 }
 
@@ -198,18 +162,14 @@ ${JSON.stringify(summary, null, 2)}
 
 <context>
 ${files.join("\n\n")}
-</context>
+</context>`;
 
-Everything inside <context> is already loaded — do not re-read those files. If profile.md is missing="true", create it from scratch. Use file tools only if you need something not provided (e.g. an older session).
-
-Your final message must be the complete updated profile.md wrapped in <profile></profile> tags.`;
-
-  const result = await runAgent(
-    createAgent(PROFILE_UPDATE_SYSTEM_PROMPT),
-    [{ role: "user", content: taskMessage }],
-    `Updating profile for ${candidate}`,
-    { timeoutMs: PROFILE_UPDATE_TIMEOUT_MS },
-  );
+  const result = await getRunner()({
+    systemPrompt: PROFILE_UPDATE_SYSTEM_PROMPT,
+    message: taskMessage,
+    label: `Updating profile for ${candidate}`,
+    timeoutMs: PROFILE_UPDATE_TIMEOUT_MS,
+  });
   // Strict: a truncated or untagged reply must never replace the profile
   const profile = extractTagged(result, "profile", { strict: true });
   await writeFile(profilePath(candidate), `${profile}\n`);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ClientMessage } from "../features/connection/protocol";
 import { nudgeContent, wrapUpAtSeconds, wrapUpInstruction } from "./pacing-rules";
 import type { SystemEntryKind } from "./types";
@@ -35,7 +35,9 @@ const secondsSince = (startTime: number) => Math.floor((Date.now() - startTime) 
 export function useSessionPacing(options: SessionPacingOptions) {
   // Timers outlive renders; they must always see the latest callbacks
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
 
   // Every timer callback checks this so nothing fires after stop()
   const activeRef = useRef(false);

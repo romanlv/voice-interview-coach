@@ -9,6 +9,7 @@ import { saveSession } from "./features/storage/session-writer.ts";
 import { parsePromptRequest, parseSessionEndRequest } from "./features/session/params.ts";
 import { generatePrompt, analyzeSession } from "./features/llm/agent.ts";
 import { GREETING } from "./features/llm/system-prompt.ts";
+import { parseModelConfig } from "./features/llm/runners/config.ts";
 
 const DEEPGRAM_API_KEY = process.env.DEEPGRAM_API_KEY;
 if (!DEEPGRAM_API_KEY) {
@@ -16,8 +17,13 @@ if (!DEEPGRAM_API_KEY) {
   process.exit(1);
 }
 
-if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
-  console.error("ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN is required");
+// Fail fast on a malformed LLM_MODEL / LLM_EFFORT rather than on the first request.
+// Credentials depend on the provider, so the provider itself reports a missing one.
+try {
+  const { provider, model, effort } = parseModelConfig();
+  console.log(`LLM: ${provider}:${model}${effort ? ` (effort ${effort})` : ""}`);
+} catch (err) {
+  console.error((err as Error).message);
   process.exit(1);
 }
 
@@ -74,7 +80,7 @@ Bun.serve({
 
           // Transcript is saved at this point — an analysis failure shouldn't fail the request
           try {
-            return Response.json(await analyzeSession({ ...request, sessionFile }, req.signal));
+            return Response.json(await analyzeSession({ ...request, sessionFile }));
           } catch (err) {
             console.error(`Session analysis failed (transcript saved to ${sessionFile}):`, err);
             return Response.json(null);

@@ -1,4 +1,4 @@
-import { type FC, type MutableRefObject, useRef, useEffect } from "react";
+import { type FC, type MutableRefObject, useRef, useEffect, useLayoutEffect } from "react";
 import { readVolume } from "../features/audio/analyser-volume";
 import type { AgentState as OrbStatus } from "../hooks/types";
 
@@ -389,7 +389,9 @@ const Orb: FC<Props> = ({ width, height, agentAnalyser = null, userAnalyser = nu
   });
   // The draw loop is started once; it reads the latest inputs through this ref
   const inputs = useRef({ agentAnalyser, userAnalyser });
-  inputs.current = { agentAnalyser, userAnalyser };
+  useLayoutEffect(() => {
+    inputs.current = { agentAnalyser, userAnalyser };
+  });
 
   useEffect(() => {
     const context = canvas.current?.getContext("2d");

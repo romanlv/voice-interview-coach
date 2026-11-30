@@ -29,7 +29,7 @@ export function buildAgentSettings({ prompt, greeting, voice }: AgentSettingsInp
         },
       },
       think: {
-        provider: { type: "google", model: "gemini-3-flash-preview" },
+        provider: { type: "google", model: "gemini-3.5-flash" },
         prompt,
       },
       speak: {

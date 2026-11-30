@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DEFAULT_DURATION_MINUTES, DEFAULT_VOICE } from "../constants";
 import type { Mode } from "../features/api/types";
 import type { SessionConfig } from "./types";
@@ -18,8 +18,11 @@ export const valueToDuration = (value: string) =>
 /** Setup screen state. Lives in App so it survives the interview and a failed start. */
 export function useSetupForm() {
   const options = useConfigOptions();
-  const [candidate, setCandidate] = useState("");
-  const [interviewer, setInterviewer] = useState("");
+  const [selectedCandidate, setCandidate] = useState("");
+  const [selectedInterviewer, setInterviewer] = useState("");
+  // Until the user picks one, default to the first option once the lists load
+  const candidate = selectedCandidate || options.candidates[0] || "";
+  const interviewer = selectedInterviewer || options.interviewers[0] || "";
   const [position, setPosition] = useState("");
   const [positionDescription, setPositionDescription] = useState("");
   const [positionMode, setPositionMode] = useState<PositionMode>("text");
@@ -31,14 +34,6 @@ export function useSetupForm() {
     valueToDuration,
     durationToValue,
   );
-
-  // Auto-select first candidate/interviewer when loaded
-  useEffect(() => {
-    if (options.candidates.length > 0 && !candidate) setCandidate(options.candidates[0]);
-  }, [options.candidates, candidate]);
-  useEffect(() => {
-    if (options.interviewers.length > 0 && !interviewer) setInterviewer(options.interviewers[0]);
-  }, [options.interviewers, interviewer]);
 
   // Only one of the two position inputs is visible, so only one may carry a value
   const togglePositionMode = () => {
