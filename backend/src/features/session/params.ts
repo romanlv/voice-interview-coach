@@ -8,11 +8,12 @@ export interface SessionParams {
   candidate: string;
   interviewer: string;
   position?: string;
+  /** Job description pasted in place of a saved position */
+  positionDescription?: string;
   mode: Mode;
 }
 
 export interface PromptRequest extends SessionParams {
-  positionDescription?: string;
   durationMinutes?: number;
 }
 
@@ -29,7 +30,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 // Slugs become file paths under data/ — reject anything that could traverse
-const isSlug = (s: unknown): s is string =>
+export const isSlug = (s: unknown): s is string =>
   typeof s === "string" && /^[\w][\w .-]*$/.test(s) && !s.includes("..");
 
 const optionalPositiveNumber = (v: unknown) =>
@@ -39,27 +40,31 @@ const isHistory = (v: unknown): v is SessionEndRequest["history"] =>
   Array.isArray(v) && v.every((m) => typeof m?.role === "string" && typeof m?.content === "string");
 
 function parseSessionParams(body: Record<string, unknown>): SessionParams | null {
-  const { candidate, interviewer, position, mode } = body;
+  const { candidate, interviewer, position, positionDescription, mode } = body;
   if (!isSlug(candidate) || !isSlug(interviewer)) return null;
   // Position is optional; treat "" like absent
   const hasPosition = position !== undefined && position !== null && position !== "";
   if (hasPosition && !isSlug(position)) return null;
   const validMode = MODES.find((m) => m === mode);
   if (!validMode) return null;
-  return { candidate, interviewer, position: hasPosition ? position : undefined, mode: validMode };
+  return {
+    candidate,
+    interviewer,
+    position: hasPosition ? position : undefined,
+    positionDescription:
+      typeof positionDescription === "string" && positionDescription.trim()
+        ? positionDescription
+        : undefined,
+    mode: validMode,
+  };
 }
 
 export function parsePromptRequest(body: unknown): PromptRequest | null {
   if (!isRecord(body)) return null;
   const params = parseSessionParams(body);
   if (!params) return null;
-  const { positionDescription } = body;
   return {
     ...params,
-    positionDescription:
-      typeof positionDescription === "string" && positionDescription.trim()
-        ? positionDescription
-        : undefined,
     durationMinutes: optionalPositiveNumber(body.durationMinutes),
   };
 }

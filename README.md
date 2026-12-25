@@ -25,7 +25,7 @@ data/
     your-target-role.md    ← job description (optional, tailors questions)
 ```
 
-**To get started:** create a folder under `data/candidates/` with your name and add a `resume.md` with your experience, skills, and background. Plain markdown, no special format required.
+**To get started:** open the app and choose **Add your resume** on the setup screen: paste it, upload a `.md` or `.txt` file, or use the sample. You can add saved positions there too. Or create the files yourself, as `data/candidates/{your-name}/resume.md`. Plain markdown, no special format required.
 
 Interviewer personas are included. Positions are optional — add a markdown file with the job description and requirements to get role-specific questions.
 
@@ -93,11 +93,11 @@ Or separately:
 # Terminal 1 — backend (port 8082)
 cd backend && bun run dev
 
-# Terminal 2 — frontend (port 5173)
+# Terminal 2 — frontend (port 8080)
 cd frontend && bun run dev
 ```
 
-Open [https://localhost:5173](https://localhost:5173) in your browser. Grant microphone access, pick your interviewer and position, and hit Connect.
+Open [http://localhost:8080](http://localhost:8080) in your browser. Grant microphone access, pick your interviewer and position, and hit Connect.
 
 `bun run check` runs lint, format check, typecheck and tests for both apps.
 

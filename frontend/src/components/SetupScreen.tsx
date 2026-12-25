@@ -1,7 +1,10 @@
-import { AlertCircle, Mic } from "lucide-react";
+import { AlertCircle, Mic, Plus } from "lucide-react";
+import { useState } from "react";
 import { DURATION_OPTIONS, FEMININE_VOICES, MASCULINE_VOICES } from "../constants";
+import type { FileKind } from "../features/api/client";
 import type { Mode } from "../features/api/types";
 import { durationToValue, type SetupForm, valueToDuration } from "../hooks/useSetupForm";
+import FileEditor from "./FileEditor";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import {
@@ -26,9 +29,30 @@ const VOICE_GROUPS = [
   { label: "Masculine", voices: MASCULINE_VOICES },
 ];
 
+const LINK_CLASS =
+  "text-xs text-emerald-400/70 hover:text-emerald-400 transition-colors underline underline-offset-2 decoration-emerald-400/30 hover:decoration-emerald-400/60";
+
 export default function SetupScreen({ form, error, onStart }: SetupScreenProps) {
   const { options, config, positionMode } = form;
   const shownError = error ?? options.error;
+  const [editing, setEditing] = useState<{ kind: FileKind; name: string | null } | null>(null);
+
+  const fileLinks = (kind: FileKind, selected: string) => (
+    <>
+      {selected && (
+        <button
+          type="button"
+          onClick={() => setEditing({ kind, name: selected })}
+          className={LINK_CLASS}
+        >
+          edit
+        </button>
+      )}
+      <button type="button" onClick={() => setEditing({ kind, name: null })} className={LINK_CLASS}>
+        add new
+      </button>
+    </>
+  );
 
   return (
     <div className="flex flex-1 items-center justify-center p-6">
@@ -44,19 +68,34 @@ export default function SetupScreen({ form, error, onStart }: SetupScreenProps) 
         <div className="space-y-5 rounded-2xl border border-white/[0.08] bg-card p-6">
           {/* Candidate */}
           <div className="space-y-2">
-            <Label className="text-muted-foreground">Candidate *</Label>
-            <Select value={config.candidate} onValueChange={form.setCandidate}>
-              <SelectTrigger className="border-input bg-background text-card-foreground">
-                <SelectValue placeholder="Select candidate..." />
-              </SelectTrigger>
-              <SelectContent className="border-input bg-background">
-                {options.candidates.map((c) => (
-                  <SelectItem key={c} value={c} className="text-card-foreground">
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center justify-between">
+              <Label className="text-muted-foreground">Candidate *</Label>
+              {options.candidates.length > 0 && (
+                <div className="flex gap-4">{fileLinks("resume", config.candidate)}</div>
+              )}
+            </div>
+            {options.loaded && options.candidates.length === 0 ? (
+              <Button
+                variant="outline"
+                onClick={() => setEditing({ kind: "resume", name: null })}
+                className="w-full"
+              >
+                <Plus /> Add your resume to get started
+              </Button>
+            ) : (
+              <Select value={config.candidate} onValueChange={form.setCandidate}>
+                <SelectTrigger className="border-input bg-background text-card-foreground">
+                  <SelectValue placeholder="Select candidate..." />
+                </SelectTrigger>
+                <SelectContent className="border-input bg-background">
+                  {options.candidates.map((c) => (
+                    <SelectItem key={c} value={c} className="text-card-foreground">
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {/* Interviewer */}
@@ -80,13 +119,12 @@ export default function SetupScreen({ form, error, onStart }: SetupScreenProps) 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label className="text-muted-foreground">Position (optional)</Label>
-              <button
-                type="button"
-                onClick={form.togglePositionMode}
-                className="text-xs text-emerald-400/70 hover:text-emerald-400 transition-colors underline underline-offset-2 decoration-emerald-400/30 hover:decoration-emerald-400/60"
-              >
-                {positionMode === "text" ? "pick from saved" : "paste description"}
-              </button>
+              <div className="flex gap-4">
+                {positionMode === "select" && fileLinks("position", config.position)}
+                <button type="button" onClick={form.togglePositionMode} className={LINK_CLASS}>
+                  {positionMode === "text" ? "pick from saved" : "paste description"}
+                </button>
+              </div>
             </div>
             {positionMode === "select" ? (
               <Select
@@ -203,6 +241,15 @@ export default function SetupScreen({ form, error, onStart }: SetupScreenProps) 
           </div>
         </div>
       </div>
+
+      {editing && (
+        <FileEditor
+          kind={editing.kind}
+          name={editing.name}
+          onSaved={(name) => form.onFileSaved(editing.kind, name)}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

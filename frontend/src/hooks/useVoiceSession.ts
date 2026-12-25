@@ -367,7 +367,6 @@ export function useVoiceSession({ onSessionEnded }: VoiceSessionOptions) {
         // 2. System prompt and greeting
         const { prompt, greeting } = await api.fetchPrompt({
           ...api.toSessionParams(config),
-          positionDescription: config.positionDescription || undefined,
           durationMinutes: config.durationMinutes || undefined,
         });
 

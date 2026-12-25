@@ -391,7 +391,7 @@ Conversation history is maintained server-side in memory for the duration of the
 - **Status sidebar:** Connection status (with indicator dot), microphone status, current model/language, message count, final transcript count
 - **Connect/Disconnect:** Overlay with connect button, disconnect button appears when connected
 
-No authentication UI. Runs on `localhost:8082` (backend) + `localhost:5173` (Vite frontend).
+No authentication UI. Runs on `localhost:8082` (backend) + `localhost:8080` (Vite frontend).
 
 ---
 

@@ -17,7 +17,9 @@ Task messages include the relevant files inside \`<context>\`, each in a \`<file
 │   └── {slug}.md              # interviewer persona
 └── positions/
     └── {slug}.md
-\`\`\``;
+\`\`\`
+
+A session file may open with a \`<session-position>\` block: the job description that session was for, not necessarily the current one. Refer to it by its job title and company.`;
 
 // The app speaks this itself before the voice agent's first turn
 export const GREETING =

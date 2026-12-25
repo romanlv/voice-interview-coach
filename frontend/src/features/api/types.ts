@@ -21,5 +21,7 @@ export interface SessionParams {
   candidate: string;
   interviewer: string;
   position?: string;
+  /** Job description pasted in place of a saved position */
+  positionDescription?: string;
   mode: Mode;
 }

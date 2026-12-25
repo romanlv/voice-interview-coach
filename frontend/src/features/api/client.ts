@@ -6,9 +6,9 @@ const PROMPT_TIMEOUT_MS = 180_000;
 const SESSION_END_TIMEOUT_MS = 180_000;
 const TOKEN_TIMEOUT_MS = 15_000;
 const CATALOG_TIMEOUT_MS = 10_000;
+const FILE_TIMEOUT_MS = 15_000;
 
 export interface PromptRequest extends SessionParams {
-  positionDescription?: string;
   durationMinutes?: number;
 }
 
@@ -29,11 +29,13 @@ export const toSessionParams = (config: {
   candidate: string;
   interviewer: string;
   position: string;
+  positionDescription: string;
   mode: Mode;
 }): SessionParams => ({
   candidate: config.candidate,
   interviewer: config.interviewer,
   position: config.position || undefined,
+  positionDescription: config.positionDescription || undefined,
   mode: config.mode,
 });
 
@@ -66,11 +68,17 @@ async function requestJson<T>(
   return res.json();
 }
 
-const postJson = <T>(url: string, body: unknown, timeoutMs: number, action: string) =>
+const sendJson = <T>(
+  method: "POST" | "PUT",
+  url: string,
+  body: unknown,
+  timeoutMs: number,
+  action: string,
+) =>
   requestJson<T>(
     url,
     {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     },
@@ -80,7 +88,8 @@ const postJson = <T>(url: string, body: unknown, timeoutMs: number, action: stri
 
 export async function fetchPrompt(req: PromptRequest): Promise<PromptResponse> {
   const action = "Preparing the interview";
-  const data = await postJson<Partial<PromptResponse>>(
+  const data = await sendJson<Partial<PromptResponse>>(
+    "POST",
     "api/prompt",
     req,
     PROMPT_TIMEOUT_MS,
@@ -108,8 +117,45 @@ export async function fetchDeepgramToken(): Promise<string> {
 
 /** Saves the transcript and returns its analysis; null when the transcript saved but analysis failed. */
 export function endSession(req: SessionEndRequest): Promise<SessionSummary | null> {
-  return postJson("api/session/end", req, SESSION_END_TIMEOUT_MS, "Saving the session");
+  return sendJson("POST", "api/session/end", req, SESSION_END_TIMEOUT_MS, "Saving the session");
 }
+
+/** Files the user writes, by the same paths as in data/ */
+export type FileKind = "resume" | "position";
+
+const fileUrl = (kind: FileKind, name: string) =>
+  kind === "resume"
+    ? `api/files/candidates/${encodeURIComponent(name)}/resume.md`
+    : `api/files/positions/${encodeURIComponent(name)}.md`;
+
+export async function fetchFile(kind: FileKind, name: string): Promise<string> {
+  const { content } = await requestJson<{ content: string }>(
+    fileUrl(kind, name),
+    {},
+    FILE_TIMEOUT_MS,
+    "Opening the file",
+  );
+  return content;
+}
+
+/** `create` fails if the name is taken; otherwise the file is replaced. */
+export async function saveFile(
+  kind: FileKind,
+  name: string,
+  content: string,
+  { create }: { create: boolean },
+): Promise<void> {
+  const method = create ? "POST" : "PUT";
+  await sendJson(method, fileUrl(kind, name), { content }, FILE_TIMEOUT_MS, "Saving");
+}
+
+export const fetchSampleResume = () =>
+  requestJson<{ name: string; content: string }>(
+    "api/sample-resume",
+    {},
+    FILE_TIMEOUT_MS,
+    "Loading the sample",
+  );
 
 export interface Catalog {
   candidates: string[];

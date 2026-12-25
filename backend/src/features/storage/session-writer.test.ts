@@ -28,6 +28,18 @@ test("merges consecutive same-role fragments and records the end reason", async 
   );
 });
 
+test("records a pasted position description ahead of the transcript", async () => {
+  const startTime = new Date(2026, 0, 3, 9, 0).getTime();
+  const path = await saveSession({
+    ...request,
+    startTime,
+    positionDescription: "Staff Engineer\n",
+  });
+  expect(await Bun.file(path).text()).toContain(
+    "---\n\n<session-position>\nStaff Engineer\n</session-position>\n\nInterviewer:\nHello!",
+  );
+});
+
 test("a same-minute session gets a -N suffix that sorts after the original", async () => {
   const second = basename(await saveSession(request));
   expect(second).toBe("2026-01-02-1405-2.md");

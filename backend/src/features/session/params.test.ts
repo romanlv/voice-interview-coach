@@ -33,6 +33,10 @@ describe("parseSessionEndRequest", () => {
     expect(parseSessionEndRequest({ ...base, history: "nope" })).toBeNull();
     expect(parseSessionEndRequest({ ...base, history: [{ role: "user" }] })).toBeNull();
   });
+  test("keeps a pasted position description", () => {
+    const r = parseSessionEndRequest({ ...base, history, positionDescription: "Staff Engineer" });
+    expect(r?.positionDescription).toBe("Staff Engineer");
+  });
   test("replaces a zero or future start time with now and defaults the end reason", () => {
     const before = Date.now();
     for (const startTime of [0, Date.now() + 60_000, undefined]) {

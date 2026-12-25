@@ -8,6 +8,8 @@ import {
 import { saveSession } from "./features/storage/session-writer.ts";
 import { parsePromptRequest, parseSessionEndRequest } from "./features/session/params.ts";
 import { generatePrompt, analyzeSession } from "./features/llm/agent.ts";
+import { parseFileContent, parseFilePath } from "./features/files/params.ts";
+import { readUserFile, writeUserFile } from "./features/storage/user-files.ts";
 import { GREETING } from "./features/llm/system-prompt.ts";
 import { parseModelConfig } from "./features/llm/runners/config.ts";
 
@@ -43,6 +45,49 @@ const listRoute = (name: string, list: () => Promise<string[]>) => ({
   },
 });
 
+const FILES_ROUTE = "/api/files/";
+const parseFileUrl = (req: Request) =>
+  parseFilePath(new URL(req.url).pathname.slice(FILES_ROUTE.length));
+const INVALID_FILE =
+  "Names can use letters A-Z, numbers, spaces, dots, dashes and underscores, up to 80 characters";
+
+async function readFileRoute(req: Request): Promise<Response> {
+  const file = parseFileUrl(req);
+  if (!file) return badRequest(INVALID_FILE);
+  try {
+    const content = await readUserFile(file);
+    return content === null
+      ? Response.json({ error: "File not found" }, { status: 404 })
+      : Response.json({ content });
+  } catch (err) {
+    console.error("File read error:", err);
+    return Response.json({ error: "Couldn't read the file" }, { status: 500 });
+  }
+}
+
+/** POST creates and refuses to replace; PUT replaces. */
+const saveFileRoute = (overwrite: boolean) => async (req: Request) => {
+  const file = parseFileUrl(req);
+  if (!file) return badRequest(INVALID_FILE);
+  // Other websites can't send this type without a CORS preflight, which we never approve
+  if (!req.headers.get("content-type")?.startsWith("application/json")) {
+    return badRequest("Expected JSON");
+  }
+  const parsed = parseFileContent(await req.json().catch(() => null));
+  if ("error" in parsed) return badRequest(parsed.error);
+  try {
+    if (await writeUserFile(file, parsed.content, { overwrite })) return Response.json({});
+    return Response.json({ error: "That name is already used" }, { status: 409 });
+  } catch (err) {
+    console.error("File save error:", err);
+    return Response.json({ error: "Couldn't write the file" }, { status: 500 });
+  }
+};
+
+const SAMPLE_RESUME = Bun.file(
+  new URL("../eval-fixtures/data/candidates/alex-rivera/resume.md", import.meta.url),
+);
+
 const HOST = process.env.HOST || "0.0.0.0";
 const PORT = Number(process.env.PORT) || 8082;
 
@@ -67,6 +112,16 @@ Bun.serve({
     "/api/candidates": listRoute("candidates", listCandidates),
     "/api/interviewers": listRoute("interviewers", listInterviewers),
     "/api/positions": listRoute("positions", listPositions),
+
+    "/api/files/*": {
+      GET: readFileRoute,
+      POST: saveFileRoute(false),
+      PUT: saveFileRoute(true),
+    },
+
+    "/api/sample-resume": {
+      GET: async () => Response.json({ name: "alex-rivera", content: await SAMPLE_RESUME.text() }),
+    },
 
     "/api/session/end": {
       POST: async (req, server) => {

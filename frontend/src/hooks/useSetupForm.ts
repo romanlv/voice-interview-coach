@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DEFAULT_DURATION_MINUTES, DEFAULT_VOICE } from "../constants";
+import type { FileKind } from "../features/api/client";
 import type { Mode } from "../features/api/types";
 import type { SessionConfig } from "./types";
 import { useConfigOptions } from "./useConfigOptions";
@@ -42,6 +43,13 @@ export function useSetupForm() {
     setPositionDescription("");
   };
 
+  /** Refreshes the lists after a save and selects what was saved */
+  const onFileSaved = async (kind: FileKind, name: string) => {
+    await options.reload();
+    if (kind === "resume") setCandidate(name);
+    else setPosition(name);
+  };
+
   const config: SessionConfig = {
     ttsVoice,
     candidate,
@@ -58,6 +66,7 @@ export function useSetupForm() {
     canStart: Boolean(candidate && interviewer),
     positionMode,
     togglePositionMode,
+    onFileSaved,
     setCandidate,
     setInterviewer,
     setPosition,

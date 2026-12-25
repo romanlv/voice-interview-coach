@@ -106,12 +106,13 @@ export function analyzeSession(params: AnalysisParams): Promise<SessionSummary> 
   return summary;
 }
 
-function sessionDetails({ candidate, interviewer, position, mode, sessionFile }: AnalysisParams) {
+function sessionDetails(params: AnalysisParams) {
+  const { candidate, interviewer, position, positionDescription, mode, sessionFile } = params;
   const sessionPath = toVirtualPath(sessionFile);
   const details = `<session-details>
 Candidate: ${candidate}
 Interviewer: ${interviewer}
-Position: ${position || "(none specified)"}
+Position: ${positionDescription ? "(see session-position in the session file)" : position || "(none specified)"}
 Mode: ${mode}
 Session file: ${sessionPath}
 </session-details>`;

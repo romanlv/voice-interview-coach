@@ -57,7 +57,11 @@ export async function saveSession(data: SessionEndRequest): Promise<string> {
     })
     .join("\n\n");
 
-  const content = `${frontmatter}\n\n${transcript}\n`;
+  // Free text, so it stays out of the frontmatter
+  const pastedPosition = data.positionDescription
+    ? `<session-position>\n${data.positionDescription.trim()}\n</session-position>\n\n`
+    : "";
+  const content = `${frontmatter}\n\n${pastedPosition}${transcript}\n`;
   // Two sessions started in the same minute must not overwrite each other
   let path = resolve(dir, `${base}.md`);
   // oxlint-disable-next-line no-await-in-loop -- each probe depends on the previous one
