@@ -14,6 +14,7 @@ import { readUserFile, writeUserFile } from "./features/storage/user-files.ts";
 import type { SessionSummary } from "./features/llm/output.ts";
 import { GREETING } from "./features/llm/system-prompt.ts";
 import { parseModelConfig } from "./features/llm/runners/config.ts";
+import { getRunner } from "./features/llm/runners/index.ts";
 
 const DEEPGRAM_API_KEY = process.env.DEEPGRAM_API_KEY;
 if (!DEEPGRAM_API_KEY) {
@@ -21,10 +22,11 @@ if (!DEEPGRAM_API_KEY) {
   process.exit(1);
 }
 
-// Fail fast on a malformed LLM_MODEL / LLM_EFFORT rather than on the first request.
-// Credentials depend on the provider, so the provider itself reports a missing one.
+// Fail fast on malformed LLM settings rather than on the first request. Except for OpenRouter,
+// the provider itself reports a missing credential when it is first used.
 try {
   const { provider, model, effort } = parseModelConfig();
+  getRunner();
   console.log(`LLM: ${provider}:${model}${effort ? ` (effort ${effort})` : ""}`);
 } catch (err) {
   console.error((err as Error).message);

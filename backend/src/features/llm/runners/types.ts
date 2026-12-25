@@ -1,4 +1,4 @@
-/** One agent run: a system prompt plus a single task message, answered with read-only file access to the data dir. */
+/** One agent run: a system prompt plus a single task message, answered with at most read-only access to the data dir. */
 export interface AgentTask {
   systemPrompt: string;
   message: string;

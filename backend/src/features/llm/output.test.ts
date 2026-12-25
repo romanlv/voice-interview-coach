@@ -43,3 +43,8 @@ describe("parseJSON + toSessionSummary", () => {
     expect(() => toSessionSummary({ score: "7" })).toThrow();
   });
 });
+
+test("extractTagged ignores tag case", () => {
+  expect(extractTagged("<Prompt>hi</Prompt>", "prompt")).toBe("hi");
+  expect(extractTagged("<Profile>x</profile>", "profile", { strict: true })).toBe("x");
+});

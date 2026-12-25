@@ -9,11 +9,12 @@ export interface SessionSummary {
 
 /**
  * Content of the last <tag>…</tag> block (the model may mention the tag in prose before the real block).
- * Lenient mode tolerates a missing closing tag or no tags at all — fine for a prompt, not for a file write.
+ * Tag case is ignored: some models write <Prompt>. Lenient mode tolerates a missing closing tag or no tags at all — fine for a prompt, not for a file write.
  */
 export function extractTagged(text: string, tag: string, { strict = false } = {}): string {
-  const open = text.lastIndexOf(`<${tag}>`);
-  const close = open === -1 ? -1 : text.indexOf(`</${tag}>`, open);
+  const open = [...text.matchAll(new RegExp(`<${tag}>`, "gi"))].at(-1)?.index ?? -1;
+  const length = open === -1 ? -1 : text.slice(open).search(new RegExp(`</${tag}>`, "i"));
+  const close = length === -1 ? -1 : open + length;
   if (strict && close === -1) throw new Error(`Agent output has no complete <${tag}> block`);
   const content = (
     open === -1 ? text : text.slice(open + tag.length + 2, close === -1 ? undefined : close)

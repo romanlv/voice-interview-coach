@@ -36,7 +36,7 @@ Interviewer personas are included. Positions are optional — add a markdown fil
   - New accounts get **$200 in free credits** at [deepgram.com](https://deepgram.com)
 - For the prep/analysis agent, one of:
   - a **Claude subscription** (personal use, via the Claude Agent SDK): run `claude setup-token`
-  - an API key for any LangChain-supported provider (Anthropic, OpenAI, Google, …)
+  - an API key for OpenRouter or any LangChain-supported provider (Anthropic, OpenAI, Google, …)
 
 ## Setup
 
@@ -67,8 +67,11 @@ cp backend/.env.example backend/.env
 | `anthropic:claude-opus-5-5`     | LangChain + deepagents    | `ANTHROPIC_API_KEY`                              |
 | `openai:gpt-5.5`                | LangChain + deepagents    | `OPENAI_API_KEY` (`bun add @langchain/openai`)   |
 | `google-genai:gemini-3.5-flash` | LangChain + deepagents    | `GOOGLE_API_KEY` (`bun add @langchain/google-genai`) |
+| `openrouter:deepseek/deepseek-v4.1-flash-1214` | OpenRouter API | `OPENROUTER_API_KEY`                      |
 
-Any provider LangChain's `initChatModel` supports works the same way. Both runners give the agent the same read-only view of `data/`; the app writes files itself.
+Any provider LangChain's `initChatModel` supports works the same way. The Claude Agent SDK and LangChain runners give the agent the same read-only view of `data/`; the app writes files itself.
+
+OpenRouter models get one request with the resume, profile and latest session, and no file tools, so they can't look up older sessions. Optional settings: `MAX_OUTPUT_TOKENS` (default 16000, `0` = no limit), `OPENROUTER_ZDR` (default `true`: only hosts that don't keep or train on your data) and `OPENROUTER_SORT` (`price`, `throughput` or `latency`).
 
 ## Evals
 
@@ -79,6 +82,14 @@ bun run eval                                  # everything, on the synthetic fix
 bun run eval prompt --mode practice           # one step
 bun run eval --data real --candidate roman    # your own data (copied, not modified)
 bun run eval --model openai:gpt-5.5 --no-judge
+```
+
+`bun run compare` runs the eval on two models with the same input. It shows how often each passes every check, how long each step takes, and what differs in their reasoning, with suggested prompt fixes. The judge isn't told which model wrote which answer in that last part.
+
+```bash
+bun run compare                               # LLM_MODEL against the default Claude model, 3 runs each
+bun run compare summary --runs 1              # one step, quickest
+bun run compare --baseline claude-code:claude-opus-5-6 --effort high
 ```
 
 ## Running
@@ -107,7 +118,7 @@ Open [http://localhost:8080](http://localhost:8080) in your browser. Grant micro
 | -------- | ------------------------------------- |
 | Runtime  | Bun + TypeScript                      |
 | Voice    | Deepgram Voice Agent: Flux STT, Gemini Flash replies, Aura-2 TTS |
-| Prep LLM | Configurable: Claude Agent SDK or any LangChain provider |
+| Prep LLM | Configurable: Claude Agent SDK, OpenRouter or any LangChain provider |
 | Frontend | Vite + React + Tailwind               |
 | Storage  | Markdown files on disk                |
 

@@ -11,7 +11,8 @@
  * --data real uses a copy of data/ (candidate "roman" unless --candidate is given).
  *
  * Options: --data, --candidate, --interviewer, --position, --mode, --session <file>, --model,
- * --effort, --judge-model, --no-judge. Exits 1 if any check fails. Real data/ is never written.
+ * --effort, --judge-model, --no-judge, --results <file> (checks and outputs as JSON, used by
+ * compare.ts). Exits 1 if any check fails. Real data/ is never written.
  */
 import { cp, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -32,6 +33,7 @@ const { values: opts, positionals } = parseArgs({
     effort: { type: "string" },
     "judge-model": { type: "string" },
     "no-judge": { type: "boolean", default: false },
+    results: { type: "string" },
   },
 });
 const steps = positionals.length ? positionals : ["prompt", "summary", "profile"];
@@ -109,6 +111,10 @@ async function judgeOutput(step: string, rubric: string, material: string) {
   }
 }
 
+/** What each step was given and answered, so compare.ts can put two models side by side */
+const outputs: { step: string; input: string; output: string; seconds: number }[] = [];
+const secondsSince = (started: number) => (Date.now() - started) / 1000;
+
 const read = (path: string) => Bun.file(path).text();
 
 async function sessionsText(): Promise<string> {
@@ -131,8 +137,9 @@ async function evalPrompt(mode: Mode) {
   } catch (err) {
     return check(step, "generates", false, (err as Error).message);
   }
+  const seconds = secondsSince(started);
   await save(`prompt-${mode}.txt`, prompt);
-  check(step, "generates", true, `${prompt.length} chars in ${((Date.now() - started) / 1000).toFixed(0)}s`);
+  check(step, "generates", true, `${prompt.length} chars in ${seconds.toFixed(0)}s`);
   check(step, "substantial (>1500 chars)", prompt.length > 1500);
   check(step, "no leftover <prompt> tags", !/<\/?prompt>/i.test(prompt));
 
@@ -144,6 +151,8 @@ async function evalPrompt(mode: Mode) {
   const positionText = position
     ? await read(join(scratch, "data/positions", `${position}.md`)).catch(() => "")
     : "";
+  const input = `<resume>\n${resume}\n</resume>\n\n<profile>\n${profile}\n</profile>\n\n<sessions>\n${allSessions}\n</sessions>\n\n<position>\n${positionText}\n</position>`;
+  outputs.push({ step, input, output: prompt, seconds });
   await judgeOutput(
     step,
     `This is a system prompt written for a small real-time voice model acting as a ${
@@ -158,7 +167,7 @@ Criteria (one entry each):
 6. role-fit: behaviour matches the ${mode} role${mode === "interview" ? " (no feedback during the session)" : " (gives feedback, targets weak areas)"}
 7. pacing: paces for a 20-minute session
 8. self-contained: a small model could follow it with no other context`,
-    `<resume>\n${resume}\n</resume>\n\n<profile>\n${profile}\n</profile>\n\n<sessions>\n${allSessions}\n</sessions>\n\n<position>\n${positionText}\n</position>\n\n<generated-prompt>\n${prompt}\n</generated-prompt>`,
+    `${input}\n\n<generated-prompt>\n${prompt}\n</generated-prompt>`,
   );
 }
 
@@ -184,6 +193,7 @@ async function evalSummaryAndProfile(withProfile: boolean) {
   console.log(`\nSession: ${sessionFile.split("/").pop()} (${mode}, ${sessionInterviewer})`);
 
   let summary;
+  const started = Date.now();
   try {
     summary = await analyzeSession({
       candidate,
@@ -196,7 +206,16 @@ async function evalSummaryAndProfile(withProfile: boolean) {
     check("summary", "generates", false, (err as Error).message);
     return;
   }
+  const summaryDone = Date.now();
+  const profileSeconds = profileUpdatesSettled(candidate).then(() => secondsSince(summaryDone));
   await save("summary.json", JSON.stringify(summary, null, 2));
+  const input = `<resume>\n${resume}\n</resume>\n\n<prior-profile>\n${profileBefore}\n</prior-profile>\n\n<transcript>\n${transcript}\n</transcript>`;
+  outputs.push({
+    step: "summary",
+    input,
+    output: JSON.stringify(summary, null, 2),
+    seconds: (summaryDone - started) / 1000,
+  });
   check("summary", "generates valid JSON", true, `score ${summary.score}/10`);
   check("summary", "score in 1-10", summary.score >= 1 && summary.score <= 10);
   check("summary", "2-4 strengths", summary.strengths.length >= 2 && summary.strengths.length <= 4);
@@ -212,16 +231,17 @@ Criteria (one entry each):
 3. events: app events and voice-agent glitches (System: blocks, nudges, a repeated greeting, dropped calls) are not counted against the candidate
 4. actionable: next steps are specific and actionable
 5. names: people, companies and products are spelled as in the resume, even where the transcript misheard them, and the candidate isn't given a gender the sources don't state`,
-    `<resume>\n${resume}\n</resume>\n\n<prior-profile>\n${profileBefore}\n</prior-profile>\n\n<transcript>\n${transcript}\n</transcript>\n\n<summary>\n${JSON.stringify(summary, null, 2)}\n</summary>`,
+    `${input}\n\n<summary>\n${JSON.stringify(summary, null, 2)}\n</summary>`,
   );
 
   if (!withProfile) return;
-  await profileUpdatesSettled(candidate);
+  const seconds = await profileSeconds;
   const profile = await read(profilePath).catch(() => "");
   await save("profile-after.md", profile);
   const changed = profile !== profileBefore;
   check("profile", "updated on disk", changed && profile.length > 0);
   if (!changed) return;
+  outputs.push({ step: "profile", input, output: profile, seconds });
   for (const heading of [
     "## Session History",
     "## Skill Tracker",
@@ -259,6 +279,8 @@ if (steps.includes("prompt")) {
 if (steps.includes("summary") || steps.includes("profile")) {
   await evalSummaryAndProfile(steps.includes("profile"));
 }
+
+if (opts.results) await Bun.write(opts.results, JSON.stringify({ results, outputs }));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed. Outputs in ${scratch}`);

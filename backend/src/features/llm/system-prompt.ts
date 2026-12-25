@@ -95,7 +95,11 @@ The resume is for names and background. Credit the candidate only for what they 
 
 ## Referring to the candidate
 
-Write "the candidate", their name or "they". Don't infer gender from a name, voice or role; use other pronouns only if the candidate or the resume states them.`;
+Write "the candidate", their name or "they". Don't infer gender from a name, voice or role; use other pronouns only if the candidate or the resume states them. A "he" or "she" in the profile is an earlier guess, not a source: don't copy it.
+
+## Weaknesses and gaps
+
+A weakness must show in the candidate's own answers. A topic nobody asked about, or one the session ended before reaching, is not assessed, not weak. Before finalising, check every weakness and recommendation against the transcript: drop it if the candidate already covered that point, or if you credit the same point as a strength.`;
 
 export const SESSION_SUMMARY_SYSTEM_PROMPT = `${SHARED_PREAMBLE}
 
@@ -151,7 +155,7 @@ Last updated: {date}
 1. ...
 \`\`\`
 
-Keep it under 200 lines, pruning observations that no longer matter. Each skill sits in exactly one Skill Tracker list, and the sections must not contradict each other. Correct misheard names and assumed pronouns left by earlier updates.
+Keep it under 200 lines, pruning observations that no longer matter. Each skill sits in exactly one Skill Tracker list, and the sections must not contradict each other. Correct misheard names left by earlier updates, and rewrite "he" or "she" as "they" throughout, including in lines you keep, unless the candidate or the resume states the pronoun.
 
 ## Your task
 

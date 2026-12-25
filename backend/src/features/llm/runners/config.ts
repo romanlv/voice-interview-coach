@@ -5,8 +5,8 @@ const EFFORTS: readonly Effort[] = ["low", "medium", "high"];
 
 /**
  * Parses `LLM_MODEL` ("<provider>:<model>") and `LLM_EFFORT`.
- * "claude-code" runs through the Claude Agent SDK (works with a Claude subscription); any other
- * provider goes through LangChain's initChatModel ("anthropic", "openai", "google-genai", "ollama", …).
+ * "claude-code" runs through the Claude Agent SDK (works with a Claude subscription) and
+ * "openrouter" calls OpenRouter directly ("openrouter:<vendor>/<model>"); any other provider goes through LangChain's initChatModel ("anthropic", "openai", "google-genai", "ollama", …).
  */
 export function parseModelConfig(
   spec = process.env.LLM_MODEL || DEFAULT_MODEL,

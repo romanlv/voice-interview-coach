@@ -7,7 +7,8 @@
     "dev": "nodemon --quiet --watch src --watch .env --ext ts --exec \"bun src/server.ts\"",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "eval": "bun eval.ts"
+    "eval": "bun eval.ts",
+    "compare": "bun compare.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
