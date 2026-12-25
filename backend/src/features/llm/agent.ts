@@ -16,6 +16,7 @@ const PROFILE_UPDATE_TIMEOUT_MS = 180_000;
 const PROFILE_WAIT_MS = 60_000;
 
 const profilePath = (candidate: string) => `/candidates/${candidate}/profile.md`;
+const resumePath = (candidate: string) => `/candidates/${candidate}/resume.md`;
 
 // Pending profile.md rewrites per candidate, chained so each one sees the previous result.
 // Entries never reject — failures are logged where the chain is built.
@@ -36,7 +37,7 @@ export async function generatePrompt(params: PromptRequest, signal?: AbortSignal
   const latestSession = sessions.at(-1);
   const files = await Promise.all([
     fileSection(profilePath(candidate)),
-    fileSection(`/candidates/${candidate}/resume.md`),
+    fileSection(resumePath(candidate)),
     fileSection(`/interviewers/${interviewer}.md`),
     position && !positionDescription ? fileSection(`/positions/${position}.md`) : null,
     latestSession ? fileSection(`${sessionsDir}/${latestSession}`) : null,
@@ -125,6 +126,7 @@ async function summarizeSession(params: AnalysisParams): Promise<SessionSummary>
   const files = await Promise.all([
     fileSection(sessionPath),
     fileSection(profilePath(candidate)),
+    fileSection(resumePath(candidate)),
     fileSection(`/interviewers/${interviewer}.md`),
   ]);
 
@@ -151,7 +153,11 @@ async function updateProfile(params: AnalysisParams, summary: SessionSummary): P
   const { candidate } = params;
   const { sessionPath, details } = sessionDetails(params);
   // Read inside the queue so a chained update sees the previous one's result
-  const files = await Promise.all([fileSection(profilePath(candidate)), fileSection(sessionPath)]);
+  const files = await Promise.all([
+    fileSection(profilePath(candidate)),
+    fileSection(resumePath(candidate)),
+    fileSection(sessionPath),
+  ]);
 
   const taskMessage = `Update the candidate's profile with the session that just ended.
 

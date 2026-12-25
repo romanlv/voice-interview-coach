@@ -13,6 +13,7 @@ Task messages include the relevant files inside \`<context>\`, each in a \`<file
 │   ├── profile.md             # evolving memory
 │   └── sessions/
 │       └── YYYY-MM-DD-HHmm[-N].md  # session transcripts with YAML frontmatter
+│       └── YYYY-MM-DD-HHmm[-N].json  # that session's score and feedback, if it was saved
 ├── interviewers/
 │   └── {slug}.md              # interviewer persona
 └── positions/
@@ -80,15 +81,25 @@ ${PROMPT_OUTPUT_INSTRUCTION}`;
 // Post-session: summary (returned to the user) and profile update (background)
 // ---------------------------------------------------------------------------
 
-const TRANSCRIPT_NOTES = `## Transcript format
+const POST_SESSION_NOTES = `## Transcript format
 
 The first \`Interviewer:\` line is the app's fixed greeting.
 
-\`System:\` blocks are app events, not interviewer speech: \`[silence-nudge]\` (candidate went silent and was prompted), \`[wrap-up]\` / \`[wrap-up-cancelled]\` (time checks), \`[injection-refused]\`, \`[connection-lost]\` (the call dropped), \`[error]\` / \`[warning]\` (voice service issues). An adjacent \`Interviewer:\` block with the same text is the agent speaking that nudge. The voice agent can also glitch (repeat the greeting, restart, loop); that is an app fault too. Judge the candidate on their answers, not on these events or on how they react to them.`;
+\`System:\` blocks are app events, not interviewer speech: \`[silence-nudge]\` (candidate went silent and was prompted), \`[wrap-up]\` / \`[wrap-up-cancelled]\` (time checks), \`[injection-refused]\`, \`[connection-lost]\` (the call dropped), \`[error]\` / \`[warning]\` (voice service issues). An adjacent \`Interviewer:\` block with the same text is the agent speaking that nudge. The voice agent can also glitch (repeat the greeting, restart, loop); that is an app fault too. Judge the candidate on their answers, not on these events or on how they react to them.
+
+The transcript comes from speech recognition, which mishears names of people, companies and products. When one sounds like a name in the resume or job description, it is that name: use the written spelling, and don't count the difference against the candidate.
+
+## Using the resume
+
+The resume is for names and background. Credit the candidate only for what they said in a session, never for what the resume says.
+
+## Referring to the candidate
+
+Write "the candidate", their name or "they". Don't infer gender from a name, voice or role; use other pronouns only if the candidate or the resume states them.`;
 
 export const SESSION_SUMMARY_SYSTEM_PROMPT = `${SHARED_PREAMBLE}
 
-${TRANSCRIPT_NOTES}
+${POST_SESSION_NOTES}
 
 ## Your task
 
@@ -105,7 +116,7 @@ Assess the candidate's performance in a completed session. Your final message is
 
 export const PROFILE_UPDATE_SYSTEM_PROMPT = `${SHARED_PREAMBLE}
 
-${TRANSCRIPT_NOTES}
+${POST_SESSION_NOTES}
 
 ## Profile format
 
@@ -140,7 +151,7 @@ Last updated: {date}
 1. ...
 \`\`\`
 
-Keep it under 200 lines, pruning observations that no longer matter. Each skill sits in exactly one Skill Tracker list, and the sections must not contradict each other.
+Keep it under 200 lines, pruning observations that no longer matter. Each skill sits in exactly one Skill Tracker list, and the sections must not contradict each other. Correct misheard names and assumed pronouns left by earlier updates.
 
 ## Your task
 

@@ -5,11 +5,13 @@ import {
   listInterviewers,
   listPositions,
 } from "./features/storage/catalog.ts";
-import { saveSession } from "./features/storage/session-writer.ts";
+import { saveSession, saveSummary } from "./features/storage/session-writer.ts";
 import { parsePromptRequest, parseSessionEndRequest } from "./features/session/params.ts";
+import { describeTokenError } from "./features/session/token-error.ts";
 import { generatePrompt, analyzeSession } from "./features/llm/agent.ts";
 import { parseFileContent, parseFilePath } from "./features/files/params.ts";
 import { readUserFile, writeUserFile } from "./features/storage/user-files.ts";
+import type { SessionSummary } from "./features/llm/output.ts";
 import { GREETING } from "./features/llm/system-prompt.ts";
 import { parseModelConfig } from "./features/llm/runners/config.ts";
 
@@ -104,7 +106,7 @@ Bun.serve({
           return Response.json({ access_token: tokenData.access_token });
         } catch (err) {
           console.error("Token generation error:", err);
-          return Response.json({ error: "Failed to generate token" }, { status: 500 });
+          return Response.json({ error: describeTokenError(err) }, { status: 500 });
         }
       },
     },
@@ -134,12 +136,18 @@ Bun.serve({
           const sessionFile = await saveSession(request);
 
           // Transcript is saved at this point — an analysis failure shouldn't fail the request
+          let summary: SessionSummary;
           try {
-            return Response.json(await analyzeSession({ ...request, sessionFile }));
+            summary = await analyzeSession({ ...request, sessionFile });
           } catch (err) {
             console.error(`Session analysis failed (transcript saved to ${sessionFile}):`, err);
             return Response.json(null);
           }
+          // The user still sees the feedback if only saving it fails
+          await saveSummary(sessionFile, summary).catch((err) =>
+            console.error(`Couldn't save the feedback for ${sessionFile}:`, err),
+          );
+          return Response.json(summary);
         } catch (err) {
           console.error("Session end error:", err);
           return Response.json({ error: "Failed to process session end" }, { status: 500 });

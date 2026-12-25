@@ -7,7 +7,7 @@ A voice-based AI interview coach that conducts realistic mock interviews using y
 - Pick an **interviewer persona** (recruiter, technical, hiring manager) and optionally a **target position**
 - Before each session, an LLM agent reads your resume, profile and past sessions and writes the voice agent's prompt
 - The live interview runs on the Deepgram Voice Agent API: Flux speech-to-text, a fast LLM for replies, Aura-2 speech
-- After each session, the agent scores it and updates your profile; transcripts are saved as markdown files
+- After each session, the agent scores it and updates your profile; each transcript is saved as a markdown file, with its score and feedback next to it as `.json`
 
 ## Data Setup
 

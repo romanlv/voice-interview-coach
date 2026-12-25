@@ -364,17 +364,22 @@ export function useVoiceSession({ onSessionEnded }: VoiceSessionOptions) {
         assertCurrent();
         setAgentAnalyser(ttsRef.current.getAnalyser());
 
-        // 2. System prompt and greeting
+        // 2. Check voice access before the slow, paid prompt. This token isn't kept:
+        //    it would expire while the prompt is being written.
+        await api.fetchDeepgramToken();
+        assertCurrent();
+
+        // 3. System prompt and greeting
         const { prompt, greeting } = await api.fetchPrompt({
           ...api.toSessionParams(config),
           durationMinutes: config.durationMinutes || undefined,
         });
 
-        // 3. Deepgram token
+        // 4. Deepgram token
         const token = await api.fetchDeepgramToken();
         assertCurrent();
 
-        // 4. Connect to Deepgram Voice Agent
+        // 5. Connect to Deepgram Voice Agent
         const ws = new WebSocket(AGENT_URL, ["bearer", token]);
         ws.binaryType = "arraybuffer";
         wsRef.current = ws;
@@ -419,13 +424,13 @@ export function useVoiceSession({ onSessionEnded }: VoiceSessionOptions) {
         });
         assertCurrent();
 
-        // 5. KeepAlive
+        // 6. KeepAlive
         keepAliveRef.current = setInterval(
           () => send({ type: "KeepAlive" }),
           KEEPALIVE_INTERVAL_MS,
         );
 
-        // 6. Stream the already-granted microphone to Deepgram
+        // 7. Stream the already-granted microphone to Deepgram
         await startStreaming(micStream, (buffer: ArrayBuffer) => {
           if (ws.readyState === WebSocket.OPEN) ws.send(buffer);
         });

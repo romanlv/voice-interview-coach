@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { SessionSummary } from "../llm/output.ts";
 import type { SessionEndRequest } from "../session/params.ts";
 import { CANDIDATES_DIR } from "./paths.ts";
 
@@ -70,4 +71,9 @@ export async function saveSession(data: SessionEndRequest): Promise<string> {
   }
   await Bun.write(path, content);
   return path;
+}
+
+/** Writes the feedback next to its transcript, as the same name with .json. */
+export async function saveSummary(sessionFile: string, summary: SessionSummary): Promise<void> {
+  await Bun.write(`${stem(sessionFile)}.json`, `${JSON.stringify(summary, null, 2)}\n`);
 }

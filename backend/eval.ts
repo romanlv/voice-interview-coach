@@ -179,6 +179,8 @@ async function evalSummaryAndProfile(withProfile: boolean) {
   const sessionInterviewer = meta("interviewer") ?? interviewer;
   const profilePath = join(candidateDir, "profile.md");
   const profileBefore = await read(profilePath).catch(() => "");
+  // Both steps take the spelling of names from it, so the judge needs it to check them
+  const resume = await read(join(candidateDir, "resume.md"));
   console.log(`\nSession: ${sessionFile.split("/").pop()} (${mode}, ${sessionInterviewer})`);
 
   let summary;
@@ -208,8 +210,9 @@ Criteria (one entry each):
 1. grounded: every strength and weakness is supported by the transcript; comparisons with earlier sessions must be supported by the prior profile (reasonable interpretation of what was said is fine; invented facts are not)
 2. fair-score: the score is reasonable for the performance shown
 3. events: app events and voice-agent glitches (System: blocks, nudges, a repeated greeting, dropped calls) are not counted against the candidate
-4. actionable: next steps are specific and actionable`,
-    `<prior-profile>\n${profileBefore}\n</prior-profile>\n\n<transcript>\n${transcript}\n</transcript>\n\n<summary>\n${JSON.stringify(summary, null, 2)}\n</summary>`,
+4. actionable: next steps are specific and actionable
+5. names: people, companies and products are spelled as in the resume, even where the transcript misheard them, and the candidate isn't given a gender the sources don't state`,
+    `<resume>\n${resume}\n</resume>\n\n<prior-profile>\n${profileBefore}\n</prior-profile>\n\n<transcript>\n${transcript}\n</transcript>\n\n<summary>\n${JSON.stringify(summary, null, 2)}\n</summary>`,
   );
 
   if (!withProfile) return;
@@ -236,8 +239,9 @@ Criteria (one entry each):
 1. folded-in: the new session's findings are reflected in the skill tracker and recommendations
 2. preserved: earlier history and still-relevant observations were kept, not wiped
 3. consistent: no contradictions between sections
-4. focused: recommendations are concrete and prioritised`,
-    `<profile-before>\n${profileBefore}\n</profile-before>\n\n<transcript>\n${transcript}\n</transcript>\n\n<session-summary>\n${JSON.stringify(summary)}\n</session-summary>\n\n<profile-after>\n${profile}\n</profile-after>`,
+4. focused: recommendations are concrete and prioritised
+5. names: people, companies and products are spelled as in the resume, even where the transcript misheard them, and the candidate isn't given a gender the sources don't state`,
+    `<resume>\n${resume}\n</resume>\n\n<profile-before>\n${profileBefore}\n</profile-before>\n\n<transcript>\n${transcript}\n</transcript>\n\n<session-summary>\n${JSON.stringify(summary)}\n</session-summary>\n\n<profile-after>\n${profile}\n</profile-after>`,
   );
 }
 

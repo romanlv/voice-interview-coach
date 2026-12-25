@@ -2,7 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { CANDIDATES_DIR } from "./paths.ts";
-import { compareSessionFiles, saveSession } from "./session-writer.ts";
+import { listSessions } from "../llm/virtual-fs.ts";
+import { compareSessionFiles, saveSession, saveSummary } from "./session-writer.ts";
 
 afterAll(() => rm(resolve(CANDIDATES_DIR, "__sw_test__"), { recursive: true, force: true }));
 
@@ -47,4 +48,14 @@ test("a same-minute session gets a -N suffix that sorts after the original", asy
     "2026-01-02-1405.md",
     "2026-01-02-1405-2.md",
   ]);
+});
+
+test("feedback is saved next to its transcript and isn't listed as a session", async () => {
+  const path = await saveSession({ ...request, startTime: new Date(2026, 0, 4, 9, 0).getTime() });
+  const summary = { score: 7, strengths: ["Clear"], needsWork: [], nextSteps: [], summary: "Good" };
+  await saveSummary(path, summary);
+  expect(await Bun.file(path.replace(/\.md$/, ".json")).json()).toEqual(summary);
+  const listed = await listSessions("/candidates/__sw_test__/sessions");
+  expect(listed).toContain("2026-01-04-0900.md");
+  expect(listed.filter((name) => name.endsWith(".json"))).toEqual([]);
 });
