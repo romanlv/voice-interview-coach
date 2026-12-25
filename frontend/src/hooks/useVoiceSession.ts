@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { buildAgentSettings } from "../../../shared/agent-settings.ts";
 import * as api from "../features/api/client";
 import type { EndReason, HistoryMessage, SessionSummary } from "../features/api/types";
 import {
@@ -9,7 +10,6 @@ import {
   stopMicrophone,
 } from "../features/audio/mic-capture";
 import { TTSPlayer } from "../features/audio/tts-player";
-import { buildAgentSettings } from "../features/connection/agent-settings";
 import {
   type AgentEvent,
   type ClientMessage,

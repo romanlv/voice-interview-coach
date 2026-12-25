@@ -1,22 +1,25 @@
-import type { PromptRequest, SessionParams } from "../session/params.ts";
-import { getRunner } from "./runners/index.ts";
-import { fileSection, listSessions, toVirtualPath, writeFile } from "./virtual-fs.ts";
-import { extractTagged, parseJSON, type SessionSummary, toSessionSummary } from "./output.ts";
 import {
-  PRACTICE_SYSTEM_PROMPT,
-  INTERVIEW_SYSTEM_PROMPT,
-  SESSION_SUMMARY_SYSTEM_PROMPT,
-  PROFILE_UPDATE_SYSTEM_PROMPT,
-} from "./system-prompt.ts";
+  extractTagged,
+  parseJSON,
+  type SessionSummary,
+  toSessionSummary,
+} from "../../../../shared/output.ts";
+import type { PromptRequest, SessionParams } from "../../../../shared/session-params.ts";
+import {
+  interviewerPath,
+  positionPath,
+  profilePath,
+  profileTask,
+  promptTask,
+  resumePath,
+  sessionsPath,
+  summaryTask,
+} from "../../../../shared/tasks.ts";
+import { getRunner } from "./runners/index.ts";
+import { listSessions, readDataFile, toVirtualPath, writeFile } from "./virtual-fs.ts";
 
-const PROMPT_TIMEOUT_MS = 90_000;
-const SUMMARY_TIMEOUT_MS = 120_000;
-const PROFILE_UPDATE_TIMEOUT_MS = 180_000;
 // How long a new session waits for a pending profile update before using the current profile
 const PROFILE_WAIT_MS = 60_000;
-
-const profilePath = (candidate: string) => `/candidates/${candidate}/profile.md`;
-const resumePath = (candidate: string) => `/candidates/${candidate}/resume.md`;
 
 // Pending profile.md rewrites per candidate, chained so each one sees the previous result.
 // Entries never reject — failures are logged where the chain is built.
@@ -25,55 +28,31 @@ const profileQueue = new Map<string, Promise<void>>();
 // --- Pre-session: generate the voice agent's prompt ---
 
 export async function generatePrompt(params: PromptRequest, signal?: AbortSignal): Promise<string> {
-  const { candidate, interviewer, position, positionDescription, mode, durationMinutes } = params;
+  const { candidate, interviewer, position, positionDescription } = params;
 
   // A session started right after the previous one should see its profile update — within reason
   const pending = profileQueue.get(candidate);
   if (pending) await Promise.race([pending, Bun.sleep(PROFILE_WAIT_MS)]);
 
   // Pre-load the files every run needs so the agent skips those tool round-trips
-  const sessionsDir = `/candidates/${candidate}/sessions`;
-  const sessions = await listSessions(sessionsDir);
-  const latestSession = sessions.at(-1);
-  const files = await Promise.all([
-    fileSection(profilePath(candidate)),
-    fileSection(resumePath(candidate)),
-    fileSection(`/interviewers/${interviewer}.md`),
-    position && !positionDescription ? fileSection(`/positions/${position}.md`) : null,
-    latestSession ? fileSection(`${sessionsDir}/${latestSession}`) : null,
+  const sessions = await listSessions(sessionsPath(candidate));
+  const latest = sessions.at(-1);
+  const [profile, resume, persona, positionText, latestSession] = await Promise.all([
+    readDataFile(profilePath(candidate)),
+    readDataFile(resumePath(candidate)),
+    readDataFile(interviewerPath(interviewer)),
+    position && !positionDescription ? readDataFile(positionPath(position)) : null,
+    latest ? readDataFile(`${sessionsPath(candidate)}/${latest}`) : null,
   ]);
-  const context = [
-    ...files,
-    positionDescription &&
-      `<position-description>\n${positionDescription}\n</position-description>`,
-    `<sessions dir="${sessionsDir}">\n${sessions.join("\n") || "(none yet)"}\n</sessions>`,
-  ].filter(Boolean);
-
-  const durationLine = durationMinutes
-    ? `${durationMinutes} minutes — pace questions accordingly (aim for roughly one question per 4-5 minutes)`
-    : "No fixed limit";
-
-  const taskMessage = `Generate a system prompt for the voice agent.
-
-<session-details>
-Candidate: ${candidate}
-Interviewer: ${interviewer}
-Position: ${positionDescription ? "(see position-description)" : position || "(none specified)"}
-Session duration: ${durationLine}
-</session-details>
-
-<context>
-${context.join("\n\n")}
-</context>`;
-
-  const result = await getRunner()({
-    systemPrompt: mode === "practice" ? PRACTICE_SYSTEM_PROMPT : INTERVIEW_SYSTEM_PROMPT,
-    message: taskMessage,
-    label: `Generating ${mode} prompt for ${candidate}`,
-    timeoutMs: PROMPT_TIMEOUT_MS,
-    signal,
+  const task = promptTask(params, {
+    profile,
+    resume,
+    persona,
+    position: positionText,
+    sessions,
+    latestSession,
   });
-  return extractTagged(result, "prompt");
+  return extractTagged(await getRunner()({ ...task, signal }), "prompt");
 }
 
 // --- Post-session: summary for the user now, profile update in the background ---
@@ -107,77 +86,30 @@ export function analyzeSession(params: AnalysisParams): Promise<SessionSummary> 
   return summary;
 }
 
-function sessionDetails(params: AnalysisParams) {
-  const { candidate, interviewer, position, positionDescription, mode, sessionFile } = params;
-  const sessionPath = toVirtualPath(sessionFile);
-  const details = `<session-details>
-Candidate: ${candidate}
-Interviewer: ${interviewer}
-Position: ${positionDescription ? "(see session-position in the session file)" : position || "(none specified)"}
-Mode: ${mode}
-Session file: ${sessionPath}
-</session-details>`;
-  return { sessionPath, details };
-}
-
 async function summarizeSession(params: AnalysisParams): Promise<SessionSummary> {
   const { candidate, interviewer } = params;
-  const { sessionPath, details } = sessionDetails(params);
-  const files = await Promise.all([
-    fileSection(sessionPath),
-    fileSection(profilePath(candidate)),
-    fileSection(resumePath(candidate)),
-    fileSection(`/interviewers/${interviewer}.md`),
+  const sessionPath = toVirtualPath(params.sessionFile);
+  const [session, profile, resume, persona] = await Promise.all([
+    readDataFile(sessionPath),
+    readDataFile(profilePath(candidate)),
+    readDataFile(resumePath(candidate)),
+    readDataFile(interviewerPath(interviewer)),
   ]);
-
-  const taskMessage = `Summarize the session that just ended.
-
-${details}
-
-<context>
-${files.join("\n\n")}
-</context>
-
-The profile predates this session; use it to judge progress.`;
-
-  const result = await getRunner()({
-    systemPrompt: SESSION_SUMMARY_SYSTEM_PROMPT,
-    message: taskMessage,
-    label: `Summarizing session for ${candidate}`,
-    timeoutMs: SUMMARY_TIMEOUT_MS,
-  });
-  return toSessionSummary(parseJSON(result));
+  const task = summaryTask(params, sessionPath, { session, profile, resume, persona });
+  return toSessionSummary(parseJSON(await getRunner()(task)));
 }
 
 async function updateProfile(params: AnalysisParams, summary: SessionSummary): Promise<void> {
   const { candidate } = params;
-  const { sessionPath, details } = sessionDetails(params);
+  const sessionPath = toVirtualPath(params.sessionFile);
   // Read inside the queue so a chained update sees the previous one's result
-  const files = await Promise.all([
-    fileSection(profilePath(candidate)),
-    fileSection(resumePath(candidate)),
-    fileSection(sessionPath),
+  const [profile, resume, session] = await Promise.all([
+    readDataFile(profilePath(candidate)),
+    readDataFile(resumePath(candidate)),
+    readDataFile(sessionPath),
   ]);
-
-  const taskMessage = `Update the candidate's profile with the session that just ended.
-
-${details}
-
-<session-summary>
-${JSON.stringify(summary, null, 2)}
-</session-summary>
-
-<context>
-${files.join("\n\n")}
-</context>`;
-
-  const result = await getRunner()({
-    systemPrompt: PROFILE_UPDATE_SYSTEM_PROMPT,
-    message: taskMessage,
-    label: `Updating profile for ${candidate}`,
-    timeoutMs: PROFILE_UPDATE_TIMEOUT_MS,
-  });
+  const task = profileTask(params, sessionPath, summary, { profile, resume, session });
   // Strict: a truncated or untagged reply must never replace the profile
-  const profile = extractTagged(result, "profile", { strict: true });
-  await writeFile(profilePath(candidate), `${profile}\n`);
+  const updated = extractTagged(await getRunner()(task), "profile", { strict: true });
+  await writeFile(profilePath(candidate), `${updated}\n`);
 }

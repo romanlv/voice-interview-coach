@@ -17,14 +17,21 @@ export interface PromptRequest extends SessionParams {
   durationMinutes?: number;
 }
 
+export interface HistoryMessage {
+  /** "assistant", "user" or "system" (an app event) */
+  role: string;
+  content: string;
+}
+
 export interface SessionEndRequest extends SessionParams {
-  history: { role: string; content: string }[];
+  history: HistoryMessage[];
   startTime: number;
   endReason: EndReason;
   durationMinutes?: number;
 }
 
-// Request validators return null when the body is malformed (→ 400)
+// Request checks for the local server, where names are also file names. They return null when the
+// body is malformed (→ 400).
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);

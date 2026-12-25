@@ -1,4 +1,4 @@
-/** Returned to the frontend after a session (mirrored in frontend/src/features/api). */
+/** The feedback after a session. */
 export interface SessionSummary {
   score: number;
   strengths: string[];
@@ -17,7 +17,10 @@ export function extractTagged(text: string, tag: string, { strict = false } = {}
   const close = length === -1 ? -1 : open + length;
   if (strict && close === -1) throw new Error(`Agent output has no complete <${tag}> block`);
   const content = (
-    open === -1 ? text : text.slice(open + tag.length + 2, close === -1 ? undefined : close)
+    open === -1
+      ? // Models also misspell the tag (<prmpt>), so drop a stray one at either end
+        text.trim().replace(/^<\w+>|<\/\w+>$/g, "")
+      : text.slice(open + tag.length + 2, close === -1 ? undefined : close)
   ).trim();
   if (!content) throw new Error(`Agent returned an empty <${tag}>`);
   return content;
@@ -27,9 +30,13 @@ export function parseJSON(text: string): unknown {
   // The model may wrap JSON in fences or prepend narration — take the outermost object
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start === -1 || end < start)
-    throw new Error(`No JSON object in model output: ${text.slice(0, 200)}`);
-  return JSON.parse(text.slice(start, end + 1));
+  if (start === -1 || end < start) throw new Error("The model's answer has no JSON object");
+  try {
+    return JSON.parse(text.slice(start, end + 1));
+  } catch {
+    // The original error can quote the answer, which is personal text, so it isn't passed on
+    throw new Error("The model's answer is not valid JSON");
+  }
 }
 
 const stringList = (v: unknown): string[] =>

@@ -1,0 +1,22 @@
+{
+  // Everything here also runs in a Cloudflare Worker and in the browser: no Bun or Node types, so
+  // using them fails the type check. "WebWorker" supplies fetch, timers and the like without the DOM.
+  "compilerOptions": {
+    "lib": ["ES2022", "WebWorker"],
+    "types": [],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true
+  },
+  "include": ["."],
+  // Tests run under bun; backend/tsconfig.json checks them
+  "exclude": ["**/*.test.ts"]
+}

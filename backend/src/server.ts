@@ -6,13 +6,16 @@ import {
   listPositions,
 } from "./features/storage/catalog.ts";
 import { saveSession, saveSummary } from "./features/storage/session-writer.ts";
-import { parsePromptRequest, parseSessionEndRequest } from "./features/session/params.ts";
+import { isSlug, parsePromptRequest, parseSessionEndRequest } from "../../shared/session-params.ts";
+import { isSessionName } from "../../shared/session-record.ts";
 import { describeTokenError } from "./features/session/token-error.ts";
 import { generatePrompt, analyzeSession } from "./features/llm/agent.ts";
-import { parseFileContent, parseFilePath } from "./features/files/params.ts";
+import { parseFileContent, parseFilePath } from "../../shared/file-params.ts";
+import { EXAMPLE_NAME, readExample, readExampleResume } from "./features/storage/example.ts";
+import { listSessionItems, readSession } from "./features/storage/session-reader.ts";
 import { readUserFile, writeUserFile } from "./features/storage/user-files.ts";
-import type { SessionSummary } from "./features/llm/output.ts";
-import { GREETING } from "./features/llm/system-prompt.ts";
+import type { SessionSummary } from "../../shared/output.ts";
+import { GREETING } from "../../shared/prompts.ts";
 import { parseModelConfig } from "./features/llm/runners/config.ts";
 import { getRunner } from "./features/llm/runners/index.ts";
 
@@ -36,6 +39,7 @@ try {
 const deepgram = new DeepgramClient({ apiKey: DEEPGRAM_API_KEY });
 
 const badRequest = (error: string) => Response.json({ error }, { status: 400 });
+const notFound = (error: string) => Response.json({ error }, { status: 404 });
 const INVALID_REQUEST = "Invalid or unknown candidate, interviewer, position or mode";
 
 const listRoute = (name: string, list: () => Promise<string[]>) => ({
@@ -60,9 +64,7 @@ async function readFileRoute(req: Request): Promise<Response> {
   if (!file) return badRequest(INVALID_FILE);
   try {
     const content = await readUserFile(file);
-    return content === null
-      ? Response.json({ error: "File not found" }, { status: 404 })
-      : Response.json({ content });
+    return content === null ? notFound("File not found") : Response.json({ content });
   } catch (err) {
     console.error("File read error:", err);
     return Response.json({ error: "Couldn't read the file" }, { status: 500 });
@@ -73,6 +75,7 @@ async function readFileRoute(req: Request): Promise<Response> {
 const saveFileRoute = (overwrite: boolean) => async (req: Request) => {
   const file = parseFileUrl(req);
   if (!file) return badRequest(INVALID_FILE);
+  if (file.kind === "profile") return badRequest("The coach's notes can't be edited");
   // Other websites can't send this type without a CORS preflight, which we never approve
   if (!req.headers.get("content-type")?.startsWith("application/json")) {
     return badRequest("Expected JSON");
@@ -88,11 +91,36 @@ const saveFileRoute = (overwrite: boolean) => async (req: Request) => {
   }
 };
 
-const SAMPLE_RESUME = Bun.file(
-  new URL("../eval-fixtures/data/candidates/alex-rivera/resume.md", import.meta.url),
-);
+/** What the candidate has: which files exist, and past sessions, newest first. */
+async function candidateRoute(candidate: string): Promise<Response> {
+  if (!isSlug(candidate)) return badRequest(INVALID_FILE);
+  try {
+    if (!(await listCandidates()).includes(candidate)) return notFound("Profile not found");
+    const [resume, profile, sessions] = await Promise.all([
+      readUserFile({ kind: "resume", candidate }),
+      readUserFile({ kind: "profile", candidate }),
+      listSessionItems(candidate),
+    ]);
+    return Response.json({ hasResume: resume !== null, hasProfile: profile !== null, sessions });
+  } catch (err) {
+    console.error("Candidate read error:", err);
+    return Response.json({ error: "Couldn't read the profile" }, { status: 500 });
+  }
+}
 
-const HOST = process.env.HOST || "0.0.0.0";
+async function sessionRoute(candidate: string, name: string): Promise<Response> {
+  if (!isSlug(candidate) || !isSessionName(name)) return badRequest("Invalid session");
+  try {
+    const session = await readSession(candidate, name);
+    return session ? Response.json(session) : notFound("Session not found");
+  } catch (err) {
+    console.error("Session read error:", err);
+    return Response.json({ error: "Couldn't read the session" }, { status: 500 });
+  }
+}
+
+// Only this computer by default: there is no login
+const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT) || 8082;
 
 Bun.serve({
@@ -113,7 +141,14 @@ Bun.serve({
       },
     },
 
+    // Tells the screens which version of the app they are in
+    "/api/config": { GET: () => Response.json({ mode: "local" }) },
+
     "/api/candidates": listRoute("candidates", listCandidates),
+    "/api/candidates/:candidate": { GET: (req) => candidateRoute(req.params.candidate) },
+    "/api/candidates/:candidate/sessions/:name": {
+      GET: (req) => sessionRoute(req.params.candidate, req.params.name),
+    },
     "/api/interviewers": listRoute("interviewers", listInterviewers),
     "/api/positions": listRoute("positions", listPositions),
 
@@ -124,8 +159,10 @@ Bun.serve({
     },
 
     "/api/sample-resume": {
-      GET: async () => Response.json({ name: "alex-rivera", content: await SAMPLE_RESUME.text() }),
+      GET: async () => Response.json({ name: EXAMPLE_NAME, content: await readExampleResume() }),
     },
+
+    "/api/example": { GET: async () => Response.json(await readExample()) },
 
     "/api/session/end": {
       POST: async (req, server) => {

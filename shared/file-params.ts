@@ -1,11 +1,14 @@
-import { isSlug } from "../session/params.ts";
+import { isSlug } from "./session-params.ts";
 
-// Request rules for /api/files. No file-system or Bun calls here, so any server can reuse them.
+// Request rules for /api/files
 
-/** The files a user writes. The profile and sessions are the app's own and can't be set here. */
+/** The files a user writes */
 export type UserFile =
   | { kind: "resume"; candidate: string }
   | { kind: "position"; position: string };
+
+/** The files that can be read. The profile is the app's own, so it can't be written. */
+export type ReadableFile = UserFile | { kind: "profile"; candidate: string };
 
 export const MAX_FILE_CHARS = 100_000;
 const MAX_NAME_CHARS = 80;
@@ -13,8 +16,11 @@ const MAX_NAME_CHARS = 80;
 const isName = (s: string | undefined): s is string =>
   isSlug(s) && s.length <= MAX_NAME_CHARS && s === s.trim();
 
-/** "candidates/{name}/resume.md" or "positions/{name}.md", URL-encoded; null for anything else. */
-export function parseFilePath(encodedPath: string): UserFile | null {
+/**
+ * "candidates/{name}/resume.md", "candidates/{name}/profile.md" or "positions/{name}.md",
+ * URL-encoded; null for anything else.
+ */
+export function parseFilePath(encodedPath: string): ReadableFile | null {
   let parts: string[];
   try {
     parts = encodedPath.split("/").map(decodeURIComponent);
@@ -22,8 +28,9 @@ export function parseFilePath(encodedPath: string): UserFile | null {
     return null;
   }
   const [dir, name, file] = parts;
-  if (dir === "candidates" && parts.length === 3 && file === "resume.md" && isName(name)) {
-    return { kind: "resume", candidate: name };
+  if (dir === "candidates" && parts.length === 3 && isName(name)) {
+    if (file === "resume.md") return { kind: "resume", candidate: name };
+    if (file === "profile.md") return { kind: "profile", candidate: name };
   }
   if (dir === "positions" && parts.length === 2 && name?.endsWith(".md")) {
     const position = name.slice(0, -".md".length);

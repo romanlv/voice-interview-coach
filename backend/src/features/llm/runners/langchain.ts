@@ -3,7 +3,7 @@ import { type BackendProtocolV2, createDeepAgent, FilesystemBackend } from "deep
 import { initChatModel } from "langchain";
 import { DATA_DIR } from "../../storage/paths.ts";
 import { logDone, logStart, logText, logToolCall, logToolError } from "./log.ts";
-import type { AgentRunner, Effort, ModelConfig } from "./types.ts";
+import type { AgentRunner, Effort, ModelConfig } from "../../../../../shared/runner.ts";
 
 // Deep agents loop model→tools; a sane cap turns a looping agent into an error
 const RECURSION_LIMIT = 25;

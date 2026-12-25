@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { CANDIDATES_DIR } from "../storage/paths.ts";
 import {
-  fileSection,
   listSessions,
   listVirtualDir,
+  readDataFile,
   readVirtualFile,
   toVirtualPath,
 } from "./virtual-fs.ts";
@@ -31,11 +31,11 @@ test("listSessions sorts a same-minute -N suffix after its base name", async () 
   ]);
 });
 
-test("fileSection wraps content and marks missing files", async () => {
+test("readDataFile reads by virtual path; missing files are null", async () => {
   const path = toVirtualPath(resolve(dir, "2026-01-01-0900.md"));
   expect(path).toBe("/candidates/__vfs_test__/sessions/2026-01-01-0900.md");
-  expect(await fileSection(path)).toBe(`<file path="${path}">\nx\n</file>`);
-  expect(await fileSection("/nope.md")).toBe('<file path="/nope.md" missing="true" />');
+  expect(await readDataFile(path)).toBe("x");
+  expect(await readDataFile("/nope.md")).toBeNull();
 });
 
 test("agent file helpers read inside data/ and refuse to escape it", async () => {

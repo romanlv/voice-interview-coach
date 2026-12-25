@@ -66,9 +66,9 @@ const { generatePrompt, analyzeSession, profileUpdatesSettled } = await import(
 );
 const { createRunner } = await import("./src/features/llm/runners/index.ts");
 const { parseModelConfig } = await import("./src/features/llm/runners/config.ts");
-const { parseJSON } = await import("./src/features/llm/output.ts");
+const { parseJSON } = await import("../shared/output.ts");
 const { listSessions } = await import("./src/features/llm/virtual-fs.ts");
-const { GREETING } = await import("./src/features/llm/system-prompt.ts");
+const { GREETING } = await import("../shared/prompts.ts");
 type Mode = "practice" | "interview";
 
 const candidate = opts.candidate ?? (useFixture ? "alex-rivera" : "roman");

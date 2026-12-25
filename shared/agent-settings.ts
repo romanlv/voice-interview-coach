@@ -1,4 +1,4 @@
-import { DEFAULT_VOICE } from "../../constants";
+import { DEFAULT_VOICE } from "./voices.ts";
 
 interface AgentSettingsInput {
   prompt: string;

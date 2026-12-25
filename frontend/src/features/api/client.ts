@@ -1,4 +1,10 @@
-import type { EndReason, HistoryMessage, Mode, SessionParams, SessionSummary } from "./types";
+import type {
+  Mode,
+  PromptRequest,
+  SessionEndRequest,
+  SessionParams,
+  SessionSummary,
+} from "./types";
 
 // Slightly above the backend's own limits: prompt = up to 60s waiting on a profile update + 90s
 // agent run; session end = 120s summary run
@@ -8,20 +14,9 @@ const TOKEN_TIMEOUT_MS = 15_000;
 const CATALOG_TIMEOUT_MS = 10_000;
 const FILE_TIMEOUT_MS = 15_000;
 
-export interface PromptRequest extends SessionParams {
-  durationMinutes?: number;
-}
-
 export interface PromptResponse {
   prompt: string;
   greeting: string;
-}
-
-export interface SessionEndRequest extends SessionParams {
-  startTime: number;
-  endReason: EndReason;
-  durationMinutes?: number;
-  history: HistoryMessage[];
 }
 
 /** Setup form values → request fields; the form uses "" for an unset position */

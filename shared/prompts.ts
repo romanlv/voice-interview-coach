@@ -26,12 +26,15 @@ A session file may open with a \`<session-position>\` block: the job description
 export const GREETING =
   "Hello! Thanks for joining. To get started, could you tell me a little about yourself?";
 
+const CANDIDATE_REFERENCE = `Write "the candidate", their name or "they". Don't infer gender from a name, voice or role; use other pronouns only if the candidate or the resume states them. A "he" or "she" in the profile is an earlier guess, not a source: don't copy it.`;
+
 // Requirements common to both modes; each mode appends its own bullets
 const GENERATED_PROMPT_REQUIREMENTS = `- Instruct the voice agent to speak in plain sentences with no formatting — everything goes through TTS
 - Instruct the voice agent to ask one question at a time
 - State that the app has already spoken this opening line as the agent's first turn: "${GREETING}" The agent continues from the candidate's reply: it never greets again, re-introduces itself, restarts the interview, or asks the candidate to introduce themselves again. Any persona or company background it may share must be written out in the prompt (never left for the agent to invent), and is shared briefly, once, later or when asked
 - Instruct the voice agent that answers may arrive in fragments — if a turn seems cut off mid-thought, give a short acknowledgment and let the candidate continue
-- Include a complete career summary of the candidate (all roles, most recent first, with company names, timeframes, and what they did) — the voice agent has no other source of information. Use only facts from the resume, profile and past sessions, as stated; never merge separate facts or fill gaps with plausible-sounding details`;
+- Include a complete career summary of the candidate (all roles, most recent first, with company names, timeframes, and what they did) — the voice agent has no other source of information. Use only facts from the resume, profile and past sessions, as stated; never merge separate facts or fill gaps with plausible-sounding details
+- Refer to the candidate without guessing their gender. ${CANDIDATE_REFERENCE}`;
 
 // Small voice models follow a tight prompt better, and a shorter prompt is faster to generate
 const PROMPT_OUTPUT_INSTRUCTION =
@@ -95,7 +98,7 @@ The resume is for names and background. Credit the candidate only for what they 
 
 ## Referring to the candidate
 
-Write "the candidate", their name or "they". Don't infer gender from a name, voice or role; use other pronouns only if the candidate or the resume states them. A "he" or "she" in the profile is an earlier guess, not a source: don't copy it.
+${CANDIDATE_REFERENCE}
 
 ## Weaknesses and gaps
 
@@ -131,6 +134,9 @@ The profile.md is a living document you maintain:
 
 Last updated: {date}
 
+## Recommended Next Focus
+1. ...
+
 ## Session History
 
 | Date | Interviewer | Mode | Position | Score | Focus |
@@ -150,12 +156,9 @@ Last updated: {date}
 
 ## Patterns & Observations
 - ...
-
-## Recommended Next Focus
-1. ...
 \`\`\`
 
-Keep it under 200 lines, pruning observations that no longer matter. Each skill sits in exactly one Skill Tracker list, and the sections must not contradict each other. Correct misheard names left by earlier updates, and rewrite "he" or "she" as "they" throughout, including in lines you keep, unless the candidate or the resume states the pronoun.
+Keep the sections in this order, moving any that an older profile has elsewhere. Keep it under 200 lines, pruning observations that no longer matter. Each skill sits in exactly one Skill Tracker list, and the sections must not contradict each other. Correct misheard names left by earlier updates, and rewrite "he" or "she" as "they" throughout, including in lines you keep, unless the candidate or the resume states the pronoun.
 
 ## Your task
 

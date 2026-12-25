@@ -26,11 +26,10 @@ async function toAgentPath(virtualPath: string): Promise<string | null> {
   return target;
 }
 
-/** A file wrapped in a <file> tag for the task message, so the agent needn't fetch it with a tool. */
-export async function fileSection(virtualPath: string): Promise<string> {
+/** File contents, or null if missing. For the app's own reads, which may follow symlinks. */
+export async function readDataFile(virtualPath: string): Promise<string | null> {
   const file = Bun.file(toRealPath(virtualPath));
-  if (!(await file.exists())) return `<file path="${virtualPath}" missing="true" />`;
-  return `<file path="${virtualPath}">\n${(await file.text()).trim()}\n</file>`;
+  return (await file.exists()) ? file.text() : null;
 }
 
 /** File contents, or null if missing. For agent file tools. */

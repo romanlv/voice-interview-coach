@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  nudgeContent,
+  WRAP_UP_CANCELLED,
+  wrapUpAtSeconds,
+  wrapUpInstruction,
+} from "../../../shared/pacing.ts";
 import type { ClientMessage } from "../features/connection/protocol";
-import { nudgeContent, wrapUpAtSeconds, wrapUpInstruction } from "./pacing-rules";
 import type { SystemEntryKind } from "./types";
 
 const SILENCE_TIMEOUT_MS = 15_000;
@@ -162,11 +167,9 @@ export function useSessionPacing(options: SessionPacingOptions) {
       if (durationMinutes && elapsed >= wrapUpAtSeconds(durationMinutes)) return;
       if (wrapUpSentRef.current) {
         // The wrap-up instruction lives in the prompt now — retract it
-        const content =
-          "Time update: the session was extended. Ignore the earlier time check and continue the conversation normally. Do not mention this instruction.";
         const opts = optionsRef.current;
-        if (opts.send({ type: "UpdatePrompt", prompt: content }))
-          opts.log("wrap-up-cancelled", content);
+        if (opts.send({ type: "UpdatePrompt", prompt: WRAP_UP_CANCELLED }))
+          opts.log("wrap-up-cancelled", WRAP_UP_CANCELLED);
       }
       wrapUpSentRef.current = false;
     },

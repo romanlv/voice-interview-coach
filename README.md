@@ -110,6 +110,8 @@ cd frontend && bun run dev
 
 Open [http://localhost:8080](http://localhost:8080) in your browser. Grant microphone access, pick your interviewer and position, and hit Connect.
 
+Both servers accept connections only from this computer, because there is no login. `HOST=0.0.0.0 bun start` opens them to your network: anyone on it can then read and change your files.
+
 `bun run check` runs lint, format check, typecheck and tests for both apps.
 
 ## Stack

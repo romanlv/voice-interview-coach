@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import type { SessionParams } from "../session/params.ts";
+import type { SessionParams } from "../../../../shared/session-params.ts";
 import { CANDIDATES_DIR, INTERVIEWERS_DIR, POSITIONS_DIR } from "./paths.ts";
 
 // data/ is user-supplied and positions are optional, so a missing folder just means "none yet"

@@ -1,7 +1,14 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "includes": ["backend/src/**", "frontend/src/**", "frontend/vite.config.ts", "*.json"]
+    "includes": [
+      "backend/src/**",
+      "shared/**/*.ts",
+      "shared/**/*.json",
+      "frontend/src/**",
+      "frontend/vite.config.ts",
+      "*.json"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

@@ -1,3 +1,5 @@
+import type { RunLog } from "../../../../../shared/runner.ts";
+
 // Console tracing shared by the runners: what the agent reads and thinks, as it happens
 
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
@@ -23,3 +25,25 @@ export const logToolError = (name: string, message: string) =>
   console.log(dim(`  ✗ ${name}: ${message.split("\n")[0]}`));
 
 export const logText = (text: string) => console.log(dim(`  💭 ${clip(text, 200)}`));
+
+/** The same tracing for runners in shared/. It prints answers, so it is only for a local server. */
+export const verboseLog: RunLog = (event) => {
+  switch (event.type) {
+    case "start":
+      return logStart(event.label, event.model);
+    case "answer":
+      return logText(event.text);
+    case "retry":
+      return logToolError(
+        "api",
+        `attempt ${event.attempt}/${event.maxAttempts}: ${event.error.message}`,
+      );
+    case "done": {
+      const { host = "unknown host", tokensIn = "?", tokensOut = "?", cost = "?" } = event;
+      logText(`${host}: ${tokensIn} tokens in, ${tokensOut} out, $${cost}`);
+      return logDone(Date.now() - event.seconds * 1000);
+    }
+    case "failed":
+      return logToolError("api", event.error.message);
+  }
+};

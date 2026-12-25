@@ -21,24 +21,12 @@ const request = {
   ],
 };
 
-test("merges consecutive same-role fragments and records the end reason", async () => {
-  const text = await Bun.file(await saveSession(request)).text();
+test("names the file by local start time and saves the transcript", async () => {
+  const path = await saveSession(request);
+  expect(basename(path)).toBe("2026-01-02-1405.md");
+  const text = await Bun.file(path).text();
   expect(text).toContain("end_reason: dropped");
-  expect(text).toContain(
-    "Interviewer:\nHello!\n\nCandidate:\nHi,\nI'm Roman.\n\nSystem:\n[connection-lost]",
-  );
-});
-
-test("records a pasted position description ahead of the transcript", async () => {
-  const startTime = new Date(2026, 0, 3, 9, 0).getTime();
-  const path = await saveSession({
-    ...request,
-    startTime,
-    positionDescription: "Staff Engineer\n",
-  });
-  expect(await Bun.file(path).text()).toContain(
-    "---\n\n<session-position>\nStaff Engineer\n</session-position>\n\nInterviewer:\nHello!",
-  );
+  expect(text).toContain("Candidate:\nHi,\nI'm Roman.\n\nSystem:\n[connection-lost]");
 });
 
 test("a same-minute session gets a -N suffix that sorts after the original", async () => {

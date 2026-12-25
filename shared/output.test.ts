@@ -11,6 +11,11 @@ describe("extractTagged", () => {
     expect(extractTagged("Here:\n<prompt>Hi there", "prompt")).toBe("Hi there");
     expect(extractTagged("just text", "prompt")).toBe("just text");
   });
+  test("lenient: drops a misspelled tag; strict still rejects it", () => {
+    expect(extractTagged("<prmpt>\nHi\n</prompt>", "prompt")).toBe("Hi");
+    expect(extractTagged("<prmpt>Say <b> aloud</prmpt>", "prompt")).toBe("Say <b> aloud");
+    expect(() => extractTagged("<profle>x</profile>", "profile", { strict: true })).toThrow();
+  });
   test("strict: rejects truncated or untagged output", () => {
     expect(() => extractTagged("<profile># P", "profile", { strict: true })).toThrow();
     expect(() => extractTagged("I updated the profile.", "profile", { strict: true })).toThrow();
@@ -33,6 +38,18 @@ describe("parseJSON + toSessionSummary", () => {
       nextSteps: [],
       summary: "ok",
     });
+  });
+  test("errors never quote the answer", () => {
+    for (const answer of ["Alex did well", '{"summary": Alex did well}']) {
+      let message = "";
+      try {
+        parseJSON(answer);
+      } catch (err) {
+        message = String((err as Error).stack) + String((err as Error).cause);
+      }
+      expect(message).toContain("The model's answer");
+      expect(message).not.toContain("did well");
+    }
   });
   test("clamps the score to 1-10", () => {
     expect(toSessionSummary({ score: 42 }).score).toBe(10);

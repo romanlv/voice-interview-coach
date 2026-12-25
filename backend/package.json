@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "nodemon --quiet --watch src --watch .env --ext ts --exec \"bun src/server.ts\"",
+    "dev": "nodemon --quiet --watch src --watch ../shared --watch .env --ext ts --exec \"bun src/server.ts\"",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "eval": "bun eval.ts",

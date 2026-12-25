@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parsePromptRequest, parseSessionEndRequest } from "./params.ts";
+import { parsePromptRequest, parseSessionEndRequest } from "./session-params.ts";
 
 const base = { candidate: "roman", interviewer: "technical", mode: "interview" };
 

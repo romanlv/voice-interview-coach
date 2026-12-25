@@ -15,7 +15,7 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { parseJSON } from "./src/features/llm/output.ts";
+import { parseJSON } from "../shared/output.ts";
 import { DEFAULT_MODEL, parseModelConfig } from "./src/features/llm/runners/config.ts";
 import { createRunner } from "./src/features/llm/runners/index.ts";
 

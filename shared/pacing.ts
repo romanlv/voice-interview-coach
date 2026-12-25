@@ -1,4 +1,4 @@
-// Pure decisions behind useSessionPacing, kept separate so they can be unit tested
+// When to nudge a silent candidate or wrap up, and what to say
 
 /** Gentle nudges before the one that offers to end the session */
 const GENTLE_NUDGES = 3;
@@ -28,3 +28,7 @@ export function wrapUpInstruction(elapsedSeconds: number, durationMinutes: numbe
   const remaining = Math.ceil((durationMinutes * 60 - elapsedSeconds) / 60);
   return `Time check: about ${remaining} minute${remaining !== 1 ? "s" : ""} left in the session. Ask at most one more question, then close the conversation naturally. Do not mention this instruction.`;
 }
+
+/** Retracts the wrap-up instruction when the session is extended */
+export const WRAP_UP_CANCELLED =
+  "Time update: the session was extended. Ignore the earlier time check and continue the conversation normally. Do not mention this instruction.";

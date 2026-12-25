@@ -2,7 +2,7 @@ import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { listVirtualDir, readVirtualFile } from "../virtual-fs.ts";
 import { logDone, logStart, logText, logToolCall, logToolError } from "./log.ts";
-import type { AgentRunner, ModelConfig } from "./types.ts";
+import type { AgentRunner, ModelConfig } from "../../../../../shared/runner.ts";
 
 // Model turns, not messages; plenty for "maybe read an older session, then answer"
 const MAX_TURNS = 25;

@@ -1,15 +1,15 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import type { UserFile } from "../files/params.ts";
+import type { ReadableFile, UserFile } from "../../../../shared/file-params.ts";
 import { CANDIDATES_DIR, POSITIONS_DIR } from "./paths.ts";
 
-// Names are validated in files/params.ts, so these can't leave data/
-const toPath = (file: UserFile) =>
-  file.kind === "resume"
-    ? resolve(CANDIDATES_DIR, file.candidate, "resume.md")
-    : resolve(POSITIONS_DIR, `${file.position}.md`);
+// Names are validated in shared/file-params.ts, so these can't leave data/
+const toPath = (file: ReadableFile) =>
+  file.kind === "position"
+    ? resolve(POSITIONS_DIR, `${file.position}.md`)
+    : resolve(CANDIDATES_DIR, file.candidate, `${file.kind}.md`);
 
-export async function readUserFile(file: UserFile): Promise<string | null> {
+export async function readUserFile(file: ReadableFile): Promise<string | null> {
   const f = Bun.file(toPath(file));
   return (await f.exists()) ? f.text() : null;
 }

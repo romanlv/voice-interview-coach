@@ -1,0 +1,17 @@
+{
+  "score": 8,
+  "strengths": [
+    "Named the cause of consumer lag before suggesting a fix, and separated a hot key from slow database writes.",
+    "Covered failure handling end to end: a dead letter topic, an alert on it, and a way to replay messages after the fix.",
+    "Used real numbers: the slowest requests went from 900 to 180 ms, and cached data is at most a minute old."
+  ],
+  "needsWork": [
+    "Few examples of influencing other teams. In the streaming move, the manager did the talking and the team that fell behind wasn't followed up.",
+    "Rambled at the start of the performance story: several unrelated details came before the actual cause."
+  ],
+  "nextSteps": [
+    "Prepare two stories about getting another team to change something, each with what you did and how it ended.",
+    "Practice opening each answer with one sentence that gives the result, then the details."
+  ],
+  "summary": "Strong, specific answers on failure handling and performance. Examples of leading beyond your own team are still thin, which matters for this role."
+}

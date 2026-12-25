@@ -1,14 +1,19 @@
 import { expect, test } from "bun:test";
-import { MAX_FILE_CHARS, parseFileContent, parseFilePath } from "./params.ts";
+import { MAX_FILE_CHARS, parseFileContent, parseFilePath } from "./file-params.ts";
 
-test("accepts only resumes and positions", () => {
+test("accepts only resumes, profiles and positions", () => {
   expect(parseFilePath("candidates/Alex%20Rivera/resume.md")).toEqual({
     kind: "resume",
     candidate: "Alex Rivera",
   });
   expect(parseFilePath("positions/staff.md")).toEqual({ kind: "position", position: "staff" });
+  expect(parseFilePath("candidates/alex/profile.md")).toEqual({
+    kind: "profile",
+    candidate: "alex",
+  });
   for (const path of [
-    "candidates/alex/profile.md",
+    "candidates/../profile.md",
+    "candidates/..%2Falex/profile.md",
     "candidates/alex/sessions/2026-01-01-0900.md",
     "interviewers/technical.md",
     "candidates/../resume.md",

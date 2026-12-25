@@ -26,5 +26,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // shared/ has its own stricter check without Bun types; this one adds its tests
+  "include": [".", "../shared"]
 }

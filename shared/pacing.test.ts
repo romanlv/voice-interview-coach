@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { nudgeContent, wrapUpAtSeconds, wrapUpInstruction } from "./pacing-rules";
+import { nudgeContent, wrapUpAtSeconds, wrapUpInstruction } from "./pacing.ts";
 
 describe("nudgeContent", () => {
   test("gentle nudges, then one offer to wrap up, then silence", () => {

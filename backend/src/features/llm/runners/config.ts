@@ -1,4 +1,4 @@
-import type { Effort, ModelConfig } from "./types.ts";
+import type { Effort, ModelConfig } from "../../../../../shared/runner.ts";
 
 export const DEFAULT_MODEL = "claude-code:claude-opus-5-5";
 const EFFORTS: readonly Effort[] = ["low", "medium", "high"];
