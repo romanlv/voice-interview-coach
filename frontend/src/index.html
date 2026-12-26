@@ -2,9 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="AI Voice Interview" />
-    <title>Voice Interview</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Practice job interviews by talking to an AI interviewer" />
+    <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+    <title>Interview Coach</title>
+    <script>
+      // A private link's secret leaves the address bar before anything else loads. Pages start with "#/".
+      if (location.hash && !location.hash.startsWith("#/")) {
+        window.privateLink = location.hash.slice(1);
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+    </script>
+    <script>
+      // Before the first paint, so a dark page never flashes white. Same rule as lib/theme.ts.
+      try {
+        const theme = localStorage.getItem("theme");
+        const dark =
+          theme === "dark" ||
+          (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

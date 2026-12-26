@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import {
-  nudgeContent,
-  WRAP_UP_CANCELLED,
-  wrapUpAtSeconds,
-  wrapUpInstruction,
-} from "../../../shared/pacing.ts";
-import type { ClientMessage } from "../features/connection/protocol";
+import { WRAP_UP_CANCELLED, wrapUpAtSeconds, wrapUpInstruction } from "../../../shared/pacing.ts";
 import type { SystemEntryKind } from "./types";
 
 const SILENCE_TIMEOUT_MS = 15_000;
@@ -19,8 +13,10 @@ const TICK_MS = 1000;
 type Timer = ReturnType<typeof setTimeout>;
 
 interface SessionPacingOptions {
-  /** Returns false when the message couldn't be sent (socket not open) */
-  send: (msg: ClientMessage) => boolean;
+  /** Steers the agent silently. Returns false when it couldn't be sent (socket not open) */
+  instruct: (text: string) => boolean;
+  /** Breaks a silence, given how many nudges were already spoken in it */
+  nudge: (spoken: number) => void;
   log: (kind: SystemEntryKind, content: string) => void;
   /** True when the floor is the user's: agent listening and its audio fully played out */
   isAwaitingUser: () => boolean;
@@ -84,9 +80,8 @@ export function useSessionPacing(options: SessionPacingOptions) {
       silenceTimerRef.current = null;
       const opts = optionsRef.current;
       if (!activeRef.current || !opts.isAwaitingUser()) return;
-      const content = nudgeContent(nudgesSpokenRef.current);
-      // Logged and counted by onNudgeSpoken once Deepgram echoes it back
-      if (content) opts.send({ type: "InjectAgentMessage", message: content });
+      // Logged and counted by onNudgeSpoken once the agent says it
+      opts.nudge(nudgesSpokenRef.current);
     }, SILENCE_TIMEOUT_MS);
   }, [clearTurnTimers]);
 
@@ -95,6 +90,18 @@ export function useSessionPacing(options: SessionPacingOptions) {
     if (timeUpRef.current === "pending") endForTimeUp();
     else armSilenceTimer();
   }, [endForTimeUp, armSilenceTimer]);
+
+  /** The time is up: end now, or as soon as the agent has finished its turn */
+  const onTimeLimit = useCallback(() => {
+    if (!activeRef.current || timeUpRef.current !== null) return;
+    if (optionsRef.current.isAwaitingUser()) {
+      endForTimeUp();
+    } else {
+      // onAgentDone ends it once the agent's turn is over
+      timeUpRef.current = "pending";
+      graceTimerRef.current = setTimeout(endForTimeUp, TIME_UP_GRACE_MS);
+    }
+  }, [endForTimeUp]);
 
   const checkTime = useCallback(() => {
     const opts = optionsRef.current;
@@ -106,23 +113,14 @@ export function useSessionPacing(options: SessionPacingOptions) {
 
     if (!wrapUpSentRef.current && elapsed >= wrapUpAtSeconds(duration)) {
       const content = wrapUpInstruction(elapsed, duration);
-      // UpdatePrompt steers the LLM silently; InjectAgentMessage would speak it aloud
-      if (opts.send({ type: "UpdatePrompt", prompt: content })) {
+      if (opts.instruct(content)) {
         wrapUpSentRef.current = true;
         opts.log("wrap-up", content);
       }
     }
 
-    if (timeUpRef.current === null && elapsed >= duration * 60) {
-      if (opts.isAwaitingUser()) {
-        endForTimeUp();
-      } else {
-        // onAgentDone ends it once the agent's turn is over
-        timeUpRef.current = "pending";
-        graceTimerRef.current = setTimeout(endForTimeUp, TIME_UP_GRACE_MS);
-      }
-    }
-  }, [endForTimeUp]);
+    if (elapsed >= duration * 60) onTimeLimit();
+  }, [onTimeLimit]);
 
   const stop = useCallback(() => {
     activeRef.current = false;
@@ -168,15 +166,14 @@ export function useSessionPacing(options: SessionPacingOptions) {
       if (wrapUpSentRef.current) {
         // The wrap-up instruction lives in the prompt now — retract it
         const opts = optionsRef.current;
-        if (opts.send({ type: "UpdatePrompt", prompt: WRAP_UP_CANCELLED }))
-          opts.log("wrap-up-cancelled", WRAP_UP_CANCELLED);
+        if (opts.instruct(WRAP_UP_CANCELLED)) opts.log("wrap-up-cancelled", WRAP_UP_CANCELLED);
       }
       wrapUpSentRef.current = false;
     },
     [clearGraceTimer],
   );
 
-  // Deepgram echoed an injected nudge, so the agent is actually saying it
+  // The agent is actually saying the nudge; it can also be refused
   const onNudgeSpoken = useCallback((content: string) => {
     optionsRef.current.log("silence-nudge", content);
     nudgesSpokenRef.current++;
@@ -207,6 +204,7 @@ export function useSessionPacing(options: SessionPacingOptions) {
       start,
       stop,
       setDuration,
+      onTimeLimit,
       onNudgeSpoken,
       onUserSpeaking,
       onUserTurnEnd,
@@ -217,6 +215,7 @@ export function useSessionPacing(options: SessionPacingOptions) {
       start,
       stop,
       setDuration,
+      onTimeLimit,
       onNudgeSpoken,
       onUserSpeaking,
       onUserTurnEnd,

@@ -19,7 +19,9 @@ export type ClientMessage =
   // Spoken verbatim, bypassing the LLM
   | { type: "InjectAgentMessage"; message: string }
   // Appended to the LLM prompt, never spoken
-  | { type: "UpdatePrompt"; prompt: string };
+  | { type: "UpdatePrompt"; prompt: string }
+  // Used from the agent's next turn
+  | { type: "UpdateSpeak"; speak: { provider: { type: string; model: string } } };
 
 /** The fields we read from server events; which ones are present depends on `type` */
 export interface AgentEvent {

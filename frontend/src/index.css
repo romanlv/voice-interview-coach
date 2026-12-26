@@ -4,7 +4,37 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Self-hosted, so opening the app doesn't contact Google. License: assets/fonts/OFL.txt */
+@font-face {
+  font-family: "Figtree";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./assets/fonts/figtree-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "Figtree";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./assets/fonts/figtree-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme inline {
+  --font-sans: "Figtree", system-ui, sans-serif;
+  --color-panel: var(--panel);
+  --color-tint-coral: var(--tint-coral);
+  --color-tint-mint: var(--tint-mint);
+  --color-tint-violet: var(--tint-violet);
+  --color-tint-sand: var(--tint-sand);
+  --color-tint-sky: var(--tint-sky);
+  --color-tint-rose: var(--tint-rose);
+  --shadow-lifted: var(--lifted);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -24,19 +54,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -47,61 +64,143 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.15 0.002 286);
-  --foreground: oklch(0.989 0.005 286);
-  --card: oklch(0.179 0.004 286);
-  --card-foreground: oklch(0.943 0.015 107);
-  --popover: oklch(0.15 0.002 286);
-  --popover-foreground: oklch(0.943 0.015 107);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.425 0.007 286);
-  --secondary-foreground: oklch(0.943 0.015 107);
-  --muted: oklch(0.219 0.006 286);
-  --muted-foreground: oklch(0.668 0.006 286);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.943 0.015 107);
-  --destructive: oklch(0.637 0.208 25);
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.425 0.007 286);
-  --input: oklch(0.425 0.007 286);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.179 0.004 286);
-  --sidebar-foreground: oklch(0.989 0.005 286);
-  --sidebar-primary: oklch(0.696 0.149 163);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.219 0.006 286);
-  --sidebar-accent-foreground: oklch(0.943 0.015 107);
-  --sidebar-border: oklch(0.425 0.007 286);
-  --sidebar-ring: oklch(0.696 0.149 163);
+  color-scheme: light;
+  --radius: 0.75rem;
+  --background: #ffffff;
+  --foreground: #222222;
+  --card: #ffffff;
+  --card-foreground: #222222;
+  --popover: #ffffff;
+  --popover-foreground: #222222;
+  --primary: #d3303b;
+  --primary-foreground: #ffffff;
+  --secondary: #f7f7f7;
+  --secondary-foreground: #222222;
+  --muted: #f7f7f7;
+  --muted-foreground: #6a6a6a;
+  --accent: #f2f2f2;
+  --accent-foreground: #222222;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --border: #dddddd;
+  --input: #8c8c8c;
+  --ring: #222222;
+  /* Quiet filled areas: the "work on next" box and the add tiles */
+  --panel: #f7f7f7;
+  --lifted: 0 6px 20px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --tint-coral: #fde9e3;
+  --tint-mint: #e1f3ec;
+  --tint-violet: #ece9fb;
+  --tint-sand: #fbf0d9;
+  --tint-sky: #e2effb;
+  --tint-rose: #fbe6f0;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #1c1c1c;
+  --foreground: #f5f5f5;
+  --card: #2b2b2b;
+  --card-foreground: #f5f5f5;
+  --popover: #2b2b2b;
+  --popover-foreground: #f5f5f5;
+  --primary: #ff7a7f;
+  --primary-foreground: #2c0508;
+  --secondary: #2b2b2b;
+  --secondary-foreground: #f5f5f5;
+  --muted: #2b2b2b;
+  --muted-foreground: #b4b4b4;
+  --accent: #383838;
+  --accent-foreground: #f5f5f5;
+  --destructive: #ffb4ab;
+  --destructive-foreground: #2c0508;
+  --border: #454545;
+  --input: #8c8c8c;
+  --ring: #f5f5f5;
+  --panel: #2b2b2b;
+  --lifted: 0 6px 24px rgb(0 0 0 / 0.45), 0 0 0 1px #444444;
+  --tint-coral: #3d2b29;
+  --tint-mint: #22362f;
+  --tint-violet: #2f2b42;
+  --tint-sand: #38301f;
+  --tint-sky: #222f3d;
+  --tint-rose: #3b2733;
+}
+
+/*
+ * --tabs is the height of the tab bar on a phone, for what sticks above it. --edge is the space a
+ * phone needs at the bottom of the screen, which the tab bar already leaves free.
+ */
+:root {
+  --tabs: 0px;
+  --edge: env(safe-area-inset-bottom);
+}
+@media (width < 40rem) {
+  body:has([data-tabs]):not(:has([data-form])) {
+    --tabs: calc(3.75rem + env(safe-area-inset-bottom));
+    --edge: 0px;
+  }
+  /* A form has the page to itself */
+  body:has([data-form]) [data-tabs] {
+    display: none;
+  }
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans text-base leading-[1.45] antialiased;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 
-/* Custom scrollbar for dark theme */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
+@keyframes level {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
 }
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+@keyframes thinking-dot {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 3px;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+
+/* On a phone a menu opens from the bottom, over a dimmed page. Radix positions it by its button. */
+@media (width < 40rem) {
+  [data-radix-popper-content-wrapper]:has(> [data-menu]) {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    min-width: 100% !important;
+    transform: none !important;
+  }
+  [data-menu] {
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.3);
+  }
+  .dark [data-menu] {
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.6);
+  }
 }

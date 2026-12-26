@@ -43,13 +43,3 @@ export const ENDING_MESSAGES = [
   "Asking the magic 8-ball for a second opinion...",
   "Cross-referencing with LinkedIn... just kidding",
 ];
-
-/** Select values; "none" means no time limit (see useSetupForm's durationToValue) */
-export const DURATION_OPTIONS = [
-  { value: "5", label: "5 minutes" },
-  { value: "10", label: "10 minutes" },
-  { value: "15", label: "15 minutes" },
-  { value: "30", label: "30 minutes" },
-  { value: "45", label: "45 minutes" },
-  { value: "none", label: "No limit" },
-];
