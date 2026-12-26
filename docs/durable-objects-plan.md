@@ -23,6 +23,9 @@ Screens, states and wording are in [ui-redesign.md](ui-redesign.md), to be desig
 - an error code for each of these, with the wording in the brief: minutes used up, interview starts used up, demo out of credit, bad link, failed bot check, closed to new visitors, another call already running, text too long, voice service down
 - the browser gets only the code and a plain message, never setup advice such as "check backend/.env"
 
+## Data
+What is stored, in which files and tables, is in [data-design.md](data-design.md), agreed on 2026-12-25. Local data stays in files; online, each space has the same content in SQLite.
+
 ## Private link
 - The link is `https://<site>/#<space id>.<secret>`. Opening it sets a secure cookie that page scripts can't read, and clears the address bar.
 - The cookie holds the same ID and secret, so `GET /api/link` can show the link again later. The DO stores only a hash of the secret and checks it on every request.
@@ -30,7 +33,7 @@ Screens, states and wording are in [ui-redesign.md](ui-redesign.md), to be desig
 - IDs come from `newUniqueId()`, and tables are created only by "create space", so made-up IDs can't fill the storage.
 - Anyone with the link can use the space, and a lost link can't be recovered. The page says both.
 - **Names:** online, the visitor's name and job titles are only display text, so "José", "Анна" and "C++ Engineer" work. The local rule allows only plain Latin letters, because there names are file names. The transcript formatter removes line breaks itself. The Worker needs its own request checks for starting and ending a session.
-- Nothing is deleted automatically. "Delete my data" ends any call, cancels unfinished work, erases everything except the usage counters, and replaces the link. A job checks that its session still exists before saving, so deleted data can't come back. The privacy note says what is stored, who processes it, that you could technically read it, and how to contact you.
+- Nothing is deleted automatically. "Delete my data" ends any call, cancels unfinished work, erases everything except the usage counters, and replaces the link. A job checks that its session still exists before saving, so deleted data can't come back. The privacy note says what is stored, who processes it, that you could technically read it, and how to contact you. It also says that deleted data can be restored for up to 30 days, because Cloudflare keeps that much history for every Durable Object with SQLite.
 
 ## Voice through the DO
 - The path is browser → DO → Deepgram. The key, the prompt and the voice settings never reach the browser.
@@ -50,10 +53,10 @@ Screens, states and wording are in [ui-redesign.md](ui-redesign.md), to be desig
 - The model is called through OpenRouter with a plain `fetch`: one call, no tools, an output limit, and only providers that don't keep data (`data_collection: "deny"`, `zdr: true`). The profile and latest session are already in the prompt.
 
 ## Limits and keys
-- Settings in `wrangler.jsonc`, where `0` or `false` turns one off: `MAX_VOICE_MINUTES` (30 per space), `MAX_INTERVIEW_STARTS` (10), `MAX_RESUME_CHARS`, `MAX_JOB_DESCRIPTION_CHARS`, `MAX_OUTPUT_TOKENS`, `TURNSTILE_ENABLED` (bot check).
+- Settings in `wrangler.jsonc`, where `0` or `false` turns one off: `MAX_VOICE_MINUTES` (30 per space), `MAX_INTERVIEW_STARTS` (10), `MAX_RESUME_CHARS`, `MAX_JOB_DESCRIPTION_CHARS`, `MAX_INTERVIEWER_CHARS` (5,000), `MAX_SAVED_FILES` (30 jobs and interviewers per space), `MAX_OUTPUT_TOKENS`, `TURNSTILE_ENABLED` (bot check).
 - `ALLOW_NEW_SPACES: false` closes a personal copy to strangers. A missing setting uses the demo default, and an invalid one is an error. Use the same rule as `openrouter.ts`: only a missing or empty value means the default.
 - **Cost:** Deepgram lists its Standard voice agent at $0.075 a minute, so a full 30 minutes is about $2.25, and $10 covers about 4 full users. Use a prepaid balance with auto top-up off, and a spending limit on the OpenRouter key.
-- Keys live only in `wrangler secret` and `.dev.vars`. Git doesn't ignore `.dev.vars` yet, so add that before creating the file.
+- Keys live only in `wrangler secret` and `.dev.vars`, which git ignores.
 
 ## Tasks
 Groups 1-5 run locally with `wrangler dev`. The only thing deployed before group 6 is the short relay test in group 3, if you agree to it. Automated tests use a fake model and a fake voice service.
@@ -82,31 +85,55 @@ Groups 1-5 run locally with `wrangler dev`. The only thing deployed before group
 - [x] Write one clean example session with a score; the current one contains a voice glitch and has no score
 - [x] Add the file list, session list (date, interviewer, score), session reads and the example to the API, then check that `bun run check` and `bun start` work
 
+### 2b. Data design, locally
+From [data-design.md](data-design.md). Existing files must keep working without changes.
+- [x] First: make git ignore `data/interviewers/` except the four generic files, so a real person's file can't be committed
+- [x] Add one reader for the facts block at the top of files, in `shared/`, and give the four generic interviewers a `name` and `focus`
+- [x] Specific interviewers: combine with the generic one in `based_on`, and read and save them through the files API
+- [x] Return details instead of only names for interviewers and jobs, add archive and restore for jobs, and keep the current setup screen working
+- [x] Sessions: always save the job text in the transcript, and save the score and notes statuses
+- [x] Make an interviewer's `name` optional and add `title`
+- [ ] Editable scoring: an interviewer's own list replaces the default one, and the form can edit it. The scoring part and the screens go live together. See Grading in [data-design.md](data-design.md) and Editable scoring in [ui-redesign.md](ui-redesign.md)
+- [x] Remove the made-up name "Bo" from the default hiring manager. Built-in interviewers never have a name; names are only for interviewers a user adds. A test checks this
+- [x] Scoring: judge each session as its interviewer, by the "Evaluation Criteria" in the interviewer's file, with one shared scale for 1-10
+- [x] New built-in interviewers from [interview-research.md](interview-research.md), for any job and not only developers: `recruiter`, `hiring-manager` (the default), `job-skills` (was `technical`) and `final-round` (was `manager`). No aliases for the old names, but old sessions still open. Update git ignore, the Worker's imports, the example and its score, evals, tests and README.
+- [x] Coach's notes: the new prompt, feedback from the last 10 sessions, no history table and one backup; update the example's notes too
+- [x] Evals. Scoring: two interviewers grade the same transcript by their own criteria, and changing the criteria changes the feedback. Notes over several sessions: they stay short, one odd remark doesn't take over, and a fixed weakness disappears
+- [x] From my test call: in interview mode, the interviewer must not mention earlier practice sessions, and feedback should say "you"
+- [x] Changing the voice more than 30 seconds into a call ended it, because Deepgram's temporary token had expired. Ask for a longer one.
+- [x] Don't score a call that was too short to judge: show "too short to score" instead of 1/10, and leave the coach's notes alone
+
 ### 3. Private space
-- [ ] Add `.dev.vars` and `.wrangler` to `.gitignore`
-- [ ] Build a throwaway browser → DO → Deepgram relay with a fixed prompt, to prove the riskiest idea early. Check it locally, then deploy it privately **with your OK**, because the real delay shows only on Cloudflare's network. Aim for under 200 ms added, then delete it.
-- [ ] Check that Wrangler can import the persona `.md` files as text (a `Text` rule)
-- [ ] Create `cloudflare/` with the Worker, `UserSpace` DO and Vitest, and add it to `bun run check`
-- [ ] Create a space (with the bot check), link, cookie, `/api/link`, files and "delete my data"
-- [ ] Test: a second device works, a wrong secret is refused, visitor A can't read visitor B's data, names in other alphabets work, and deleting during a job leaves nothing behind
+- [x] Add `.dev.vars` and `.wrangler` to `.gitignore`
+- [x] Build a throwaway browser → DO → Deepgram relay with a fixed prompt, to prove the riskiest idea early. It works locally, and the relay itself adds about 0.7 ms per round trip.
+- [x] Put a secret on the relay, deploy it with your OK, measure and delete it (2026-12-25, six calls each way from one computer). Speech was recognized about 40 ms later than without the relay. The spoken reply came about 225 ms later, but the model's own time varies too much for six calls to settle that. Starting a call took about 260 ms longer. **Good enough to continue;** check it again on a phone in group 6.
+- [x] Check that Wrangler can import the persona `.md` files as text (a `Text` rule)
+- [x] Create `cloudflare/` with the Worker, `UserSpace` DO and Vitest, and add it to `bun run check`
+- [x] Create a space (with the bot check), link, cookie, `/api/link`, files and "delete my data"
+- [x] Test: a second device works, a wrong secret is refused, visitor A can't read visitor B's data, names in other alphabets work, and deleting during a job leaves nothing behind
 
 ### 4. Voice
-- [ ] Start an interview: check the request (including that the browser's time zone is valid) and the limits, create the session, write the prompt and return the session ID
-- [ ] Add the online voice connection to the frontend; today it gets the token and prompt and opens Deepgram itself
-- [ ] Connect the voice path with allowed messages, saved transcript and one call at a time
-- [ ] Count minutes, and add the other limits and one test covering the settings, including plain `0` and `false`
-- [ ] Test a closed tab, a DO restart and a call over 15 minutes. Each must end with a saved transcript and a space that can start a new call.
+- [x] Serve the built frontend from the Worker, so the online screens can be built and tested
+- [x] Start an interview: check the request (including that the browser's time zone is valid) and the limits, create the session, write the prompt and return the session ID
+- [x] Add the online voice connection to the frontend; today it gets the token and prompt and opens Deepgram itself
+- [x] Connect the voice path with allowed messages, saved transcript and one call at a time, then delete the throwaway relay code
+- [x] Count minutes, and add the other limits and one test covering the settings, including plain `0` and `false`
+- [x] Don't give a start back when the model was paid but its answer was unusable, or a crafted resume could cause unlimited paid calls
+- [x] Test a closed tab and a DO restart. Each must end with a saved transcript and a space that can start a new call.
+- [ ] Test a real call over 15 minutes; so far tested only with a fake clock
 
 ### 5. Scoring and screens
-- [ ] Add the scoring job with its statuses, limited retries and private logs
-- [ ] You: finish the design from `ui-redesign.md`. Groups 1-4 don't need it; until then, plain versions of the new screens are enough for testing.
-- [ ] Build the designed screens for both modes, and remember the last interviewer, mode and job description too
-- [ ] Keep the screen awake during a call, and ask again when the visitor returns to the page
-- [ ] Do a full interview locally in both modes
+- [x] Add the scoring job with its statuses, limited retries and private logs
+- [x] You: choose the design (variant A)
+- [x] Build the designed screens for local use, including wake lock
+- [x] Add the online-only screens: new space, private link, privacy note, minutes left, limits and the example
+- [ ] Test on a real phone, Safari and Firefox, including that the screen stays awake
+- [x] Do a full interview locally in both modes
 
 ### 6. Go live (only when you say so)
 - [ ] Create separate demo keys, and choose a contact address for the privacy note
 - [ ] Search the built frontend for keys, and turn on GitHub secret scanning
+- [ ] Set up `interview-coach.romanlv.dev` as the Worker's custom domain (Roman's choice), with a Turnstile widget for that address
 - [ ] Deploy with very low limits and test a real iPhone or Android phone, including one call over 15 minutes
 - [ ] Add "Deploy your own" to `README.md`, raise the limits and share the link
 

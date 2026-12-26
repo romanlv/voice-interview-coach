@@ -4,7 +4,7 @@ A voice-based AI interview coach that conducts realistic mock interviews using y
 
 ## How It Works
 
-- Pick an **interviewer persona** (recruiter, technical, hiring manager) and optionally a **target position**
+- Pick an **interviewer persona** (recruiter, hiring manager, job skills, final round, or one of your own) and optionally a **target position**
 - Before each session, an LLM agent reads your resume, profile and past sessions and writes the voice agent's prompt
 - The live interview runs on the Deepgram Voice Agent API: Flux speech-to-text, a fast LLM for replies, Aura-2 speech
 - After each session, the agent scores it and updates your profile; each transcript is saved as a markdown file, with its score and feedback next to it as `.json`
@@ -18,16 +18,34 @@ data/
   candidates/{your-name}/
     resume.md              ← your resume (required)
   interviewers/
-    recruiter.md           ← included: warm, behavioral focus
-    technical.md           ← included: system design, engineering depth
-    manager.md             ← included: leadership, team fit
+    recruiter.md           ← included: background, motivation, practical fit
+    hiring-manager.md      ← included: whether you can do this job
+    job-skills.md          ← included: knowledge and problem solving in your field
+    final-round.md         ← included: judgment, working with others
+    your-interviewer.md    ← your own (optional, ignored by git)
   positions/
     your-target-role.md    ← job description (optional, tailors questions)
 ```
 
 **To get started:** open the app and choose **Add your resume** on the setup screen: paste it, upload a `.md` or `.txt` file, or use the sample. You can add saved positions there too. Or create the files yourself, as `data/candidates/{your-name}/resume.md`. Plain markdown, no special format required.
 
-Interviewer personas are included. Positions are optional — add a markdown file with the job description and requirements to get role-specific questions.
+Positions are optional — add a markdown file with the job description and requirements to get role-specific questions.
+
+**Add your own interviewer** to prepare for a specific person or round, as `data/interviewers/{name}.md`:
+
+```markdown
+---
+name: Dana Reyes
+title: Staff Engineer
+based_on: job-skills
+---
+Runs the platform team. This round is about incidents and on-call.
+
+## Evaluation Criteria
+- Stays calm and explains what they checked first
+```
+
+Every fact at the top is optional. `based_on` names one of the four included interviewers, whose text comes first. Each session is graded on the interviewer's `Evaluation Criteria`: every line under that heading is one point. Your own list replaces the included one; without one, the included list is used. The rest of your text only decides which points matter most and how strictly they are judged. Write only what you know about the person, because the file is sent to the model.
 
 ## Prerequisites
 
@@ -80,6 +98,7 @@ OpenRouter models get one request with the resume, profile and latest session, a
 ```bash
 bun run eval                                  # everything, on the synthetic fixture candidate
 bun run eval prompt --mode practice           # one step
+bun run eval grading notes                    # interviewers' criteria, and the notes over six sessions
 bun run eval --data real --candidate roman    # your own data (copied, not modified)
 bun run eval --model openai:gpt-5.5 --no-judge
 ```
