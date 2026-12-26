@@ -5,6 +5,9 @@
       "backend/src/**",
       "shared/**/*.ts",
       "shared/**/*.json",
+      "cloudflare/**/*.ts",
+      "cloudflare/**/*.jsonc",
+      "!**/.wrangler",
       "frontend/src/**",
       "frontend/vite.config.ts",
       "*.json"

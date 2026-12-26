@@ -32,7 +32,7 @@
   },
   "overrides": [
     {
-      "files": ["backend/**/*.ts", "shared/**/*.ts"],
+      "files": ["backend/**/*.ts", "shared/**/*.ts", "cloudflare/**/*.ts"],
       "env": {
         "browser": false,
         "node": true

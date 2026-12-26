@@ -1,0 +1,18 @@
+{
+  "name": "cloudflare",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "cd ../frontend && bun run build && bun ../cloudflare/scripts/page-headers.ts",
+    "dev": "wrangler dev --var TURNSTILE_SITE_KEY:1x00000000000000000000AA --var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

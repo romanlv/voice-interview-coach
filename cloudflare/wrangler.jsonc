@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "voice-interview-coach",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  // No public address until going live (group 6 of docs/durable-objects-plan.md)
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "ip": "127.0.0.1", "port": 8791, "inspector_port": 9231 },
+  // Interviewer personas are imported as text
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+  // Builds the page first, and again when a file in these folders changes
+  "build": {
+    "command": "bun run build",
+    "watch_dir": ["../frontend/src", "../shared", "src"]
+  },
+  // The Worker answers /api and whatever isn't a file
+  "assets": { "directory": "../frontend/dist", "run_worker_first": ["/api/*"] },
+  // Limits per space: 0 or false turns one off, and a missing one uses the same defaults as here.
+  // Interviews need two secrets: DEEPGRAM_API_KEY and OPENROUTER_API_KEY.
+  // The bot check also needs TURNSTILE_SITE_KEY, which is public, and the secret
+  // TURNSTILE_SECRET_KEY. "bun run dev" passes Cloudflare's published test keys instead.
+  "vars": {
+    "ALLOW_NEW_SPACES": true,
+    "TURNSTILE_ENABLED": true,
+    // Shown in the privacy note: an email or web address, or plain text
+    "CONTACT": "https://github.com/romanlv/voice-interview-coach",
+    "MAX_RESUME_CHARS": 30000,
+    "MAX_JOB_DESCRIPTION_CHARS": 20000,
+    "MAX_INTERVIEWER_CHARS": 5000,
+    "MAX_SAVED_FILES": 30,
+    // For the whole life of a space; deleting its data doesn't reset them
+    "MAX_VOICE_MINUTES": 30,
+    "MAX_INTERVIEW_STARTS": 10,
+    // Per model answer
+    "MAX_OUTPUT_TOKENS": 16000,
+    "LLM_MODEL": "openrouter:deepseek/deepseek-v4.1-flash-1214",
+    "LLM_EFFORT": "medium"
+  },
+  // Only our own log lines, which have no personal text; not each request with its headers
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "durable_objects": { "bindings": [{ "name": "USER_SPACE", "class_name": "UserSpace" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserSpace"] }]
+}

@@ -8,8 +8,8 @@
     "lint:fix": "oxlint --fix .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "typecheck": "cd backend && bun run typecheck && bunx tsc -p ../shared && cd ../frontend && bunx tsc --noEmit",
-    "test": "bun test ./shared && cd backend && bun run test && cd ../frontend && bun run test",
+    "typecheck": "cd backend && bun run typecheck && bunx tsc -p ../shared && cd ../frontend && bunx tsc --noEmit && cd ../cloudflare && bun run typecheck",
+    "test": "bun test ./shared && cd backend && bun run test && cd ../frontend && bun run test && cd ../cloudflare && bun run test",
     "check": "bun run lint && bun run format:check && bun run typecheck && bun run test"
   },
   "devDependencies": {
