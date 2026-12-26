@@ -54,7 +54,7 @@ test("the bundled example is complete, and its notes have no history", async () 
   expect(resume).toContain("Alex Rivera");
   expect(sessions).toHaveLength(1);
   const [session] = sessions;
-  expect(session?.interviewer).toBe("job-skills");
+  expect(session?.interviewer).toBe("hiring-manager");
   expect(session?.date).not.toBeNull();
   expect(session?.score).toBeGreaterThan(0);
   expect(profile).toContain("## Recommended Next Focus");

@@ -1,18 +1,21 @@
 {
-  "score": 8,
+  "scoreStatus": "done",
+  "notesStatus": "done",
+  "score": 7,
   "strengths": [
-    "Knows the essentials: you explained why a hot key isn't fixed by adding consumers, why consumers beyond the partition count sit idle, and why to scale on lag instead of CPU.",
-    "Works in a sensible order: you first split the lag problem into every partition or just a few, then put batched writes ahead of scaling, with a reason for each.",
-    "Adapts when the situation changes: when one message kept crashing the consumer, you moved to splitting the batch, limited retries and a dead letter topic, with an alert and a way to replay.",
-    "Admits limits: you said plainly that most of your work has been inside your own team, and that your manager talked to the others."
+    "Uses specific examples and makes your part clear: on the checkout rework you named what you built, the guest option and the form, and said the payment work was your teammate's.",
+    "Shows the result and what you learned: abandoned carts fell from about 70% to 61%, and the double-charging bug taught you to test on a slow connection.",
+    "Shows sound judgment in the realistic situation: you would reproduce the problem on an older phone first, watch the console, then fix it and check again on the same device.",
+    "Works well with others: you would explain the fix to support in plain words, no jargon, and say what to tell customers."
   ],
   "needsWork": [
-    "Explains the choices: your performance story opened with the portal and the cluster move before the cause, and never said what ruled out the cluster or pointed to the queries.",
-    "Asks for missing information: you named the right first check for the lag, but asked nothing about event volume, partition count or how much delay is acceptable."
+    "Connects experience to what this job needs: when asked what you want next you talked about books and wanting to try search, which you haven't done much of, without linking your checkout and bug-fixing work to this role.",
+    "Works well with others: you would wait until a fix is fully done before going back to support, which leaves them with no answer while customers are still reporting the problem."
   ],
   "nextSteps": [
-    "Practice the performance story in about a minute: the 900 ms problem, the evidence that led to the queries, the fix, and the 180 ms result.",
-    "Open each scenario with two or three questions, and say how the answers would change the plan."
+    "Write and rehearse a 30-second answer that ties your checkout rework and support-reported bug fixes to a bookstore's site running from search to checkout.",
+    "Practice the same answer out loud using the role's own list: React and TypeScript pages, customer-reported bugs, and working with a designer and support.",
+    "For the support scenario, rehearse an early update: what you know so far, what you're checking, and when you'll come back with more."
   ],
-  "summary": "You showed strong, practical knowledge of Kafka, databases and caching, with clear reasons and a good response when the scenario changed. Asking questions first and telling the performance story in a tighter order would make you stronger still."
+  "summary": "You gave clear, specific examples with real results and a sensible plan for the slow-phone situation. The gap was at the end: you didn't connect your own experience to what this role needs, and you'd keep support waiting until a fix is fully done."
 }

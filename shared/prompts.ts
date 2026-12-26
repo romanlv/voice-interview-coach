@@ -41,7 +41,7 @@ const promptRequirements = (
   careerSources: string,
 ) => `- Instruct the voice agent to speak in plain sentences with no formatting — everything goes through TTS
 - Instruct the voice agent to ask one question at a time
-- State that the app has already spoken this opening line as the agent's first turn: "${GREETING}" The agent continues from the candidate's reply: it never greets again, re-introduces itself, restarts the interview, or asks the candidate to introduce themselves again. Any persona or company background it may share must be written out in the prompt (never left for the agent to invent), and is shared briefly, once, later or when asked
+- State that the app has already spoken this opening line as the agent's first turn: "${GREETING}" The agent continues from the candidate's reply: it never greets again, re-introduces itself, restarts the interview, or asks the candidate to introduce themselves again. Any persona or company background it may share must be written out in the prompt (never left for the agent to invent), and is shared briefly, once, later or when asked. If the candidate asks about something that isn't written in the prompt, the agent says it can't answer that today; it never makes up facts, plans or dates about the company, the team or the next steps
 - Instruct the voice agent that answers may arrive in fragments — if a turn seems cut off mid-thought, give a short acknowledgment and let the candidate continue
 - Include a complete career summary of the candidate (all roles, most recent first, with company names, timeframes, and what they did) — the voice agent has no other source of information. Use only facts from ${careerSources}, as stated; never merge separate facts or fill gaps with plausible-sounding details
 - Refer to the candidate without guessing their gender. ${CANDIDATE_REFERENCE}
@@ -89,6 +89,7 @@ The generated prompt must:
 ${promptRequirements("the resume")}
 - Tell the voice agent to conduct a realistic interview: no coaching, no feedback during the session, maintain professional interviewer boundaries
 - Distribute questions across the candidate's career, weighted toward recent roles
+- Let the candidate tell their own results. In the career summary, mark each result and number from the resume as "for you only", and tell the agent not to say it before the candidate does: it names the project and asks how it turned out
 - Turn what you learn from past sessions into ordinary questions. The prompt must not mention or hint at the profile, earlier sessions, practice, feedback, scores, or what the candidate said, struggled with or improved before, not even as background or as something to avoid. Leave the subject out completely: the app itself adds the rule that this is a first meeting. The candidate has told the interviewer nothing yet, so never write "they mentioned" or "as you said"
 
 ${PROMPT_OUTPUT_INSTRUCTION}`;
@@ -107,7 +108,7 @@ The transcript comes from speech recognition, which mishears names of people, co
 
 ## Using the resume
 
-The resume is for names and background. Credit the candidate only for what they said in a session, never for what the resume says.
+The resume is for names and background. Credit the candidate only for what they said in a session, never for what the resume says or for a result the interviewer said first. What they say a teammate did is the teammate's work: never write it as theirs.
 
 ## Weaknesses and gaps
 
@@ -136,7 +137,10 @@ Assess the candidate's performance in a completed session, from the point of vie
 - Start each strength and weakness with the criterion behind it, in a few words and a colon, then the evidence from the session. The evidence must be about what that criterion says: don't file something else under it. Give fewer points instead of adding ones that no criterion covers. If all criteria were met, the one weakness is how an answer about one of them could be stronger still.
 - The next steps and the summary follow the same list. If an answer was weak only in something that isn't on it, leave that out completely, even if the interviewer asked about it.
 - The profile only helps you judge progress. Its weaknesses and topics are not criteria for this session.
-- Next steps are things to prepare or practice for interviews, not projects to carry out at work. Don't suggest a story about something the candidate hasn't done.
+- A weakness is something that would make this interviewer hesitate about the candidate for a job at this level. Choose the ones that matter most. Don't ask for more rigor than the job needs, and don't turn an honest answer about a limit into a weakness.
+- Don't list a criterion as both a strength and a weakness, unless two different answers show it. One answer is never evidence for both: decide which it is.
+- Each next step is a way to work on one weakness you listed, never a new topic. If there is only one weakness, give two ways to work on it. Next steps are things to prepare or practice for interviews, not projects to carry out at work. Don't suggest a story about something the candidate hasn't done.
+- Write for someone who reads this once, on a phone: everyday words, and one or two short sentences per string, at most 35 words. Give the one piece of evidence that shows the point best, not all of it.
 - Before you answer, take each strength, weakness and next step in turn. Find the interviewer's question it answers and the criterion in the interviewer file it belongs to, and drop it if either is missing.
 
 ## Score

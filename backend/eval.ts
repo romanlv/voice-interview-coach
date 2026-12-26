@@ -246,6 +246,7 @@ async function evalSummaryAndProfile(withProfile: boolean) {
   check("summary", "2-3 nextSteps", summary.nextSteps.length >= 2 && summary.nextSteps.length <= 3);
   check("summary", "has overall summary", summary.summary.length > 20);
   checkAddress("summary", summary);
+  checkLength("summary", summary);
   await judgeOutput(
     "summary",
     `Grade this assessment of the candidate's session.
@@ -253,7 +254,7 @@ Criteria (one entry each):
 1. grounded: every strength and weakness is supported by the transcript; comparisons with earlier sessions must be supported by the prior profile (reasonable interpretation of what was said is fine; invented facts are not)
 2. fair-score: the score is reasonable for the performance shown
 3. events: app events and voice-agent glitches (System: blocks, nudges, a repeated greeting, dropped calls) are not counted against the candidate
-4. actionable: next steps are specific and actionable
+4. actionable: next steps are specific and actionable, and each helps with a weakness that is listed
 5. names: people, companies and products are spelled as in the resume, even where the transcript misheard them, and the candidate isn't given a gender the sources don't state
 6. criteria: the main strengths and weaknesses name the interviewer's own criteria, and none is a criterion the interview never reached`,
     `<interviewer>\n${persona}\n</interviewer>\n\n${input}\n\n<summary>\n${JSON.stringify(summary, null, 2)}\n</summary>`,
@@ -296,6 +297,12 @@ function checkAddress(step: string, summary: SessionSummary) {
   check(step, 'says "you", not "the candidate"', /\byou/i.test(text) && !found, found);
 }
 
+/** The prompt asks for 35 words a point; a few more are fine. */
+function checkLength(step: string, { strengths, needsWork, nextSteps }: SessionSummary) {
+  const words = [...strengths, ...needsWork, ...nextSteps].map((s) => s.split(/\s+/).length);
+  check(step, "short points", Math.max(...words) <= 45, `longest ${Math.max(...words)} words`);
+}
+
 /** The size limits the prompt sets: the profile is a summary, not a history */
 function checkShape(step: string, profile: string) {
   const items = (heading: string) =>
@@ -311,14 +318,14 @@ function checkShape(step: string, profile: string) {
   check(step, "no table or scores", !/^\||\d\/10/m.test(profile));
 }
 
-/** The bundled example session, graded by interviewers who care about different things */
+/** One made-up session, graded by interviewers who care about different things */
 async function evalGrading() {
   const step = "grading";
   const interviewers = join(scratch, "data/interviewers");
-  const example = resolve(import.meta.dir, "../shared/example");
+  const fixtures = resolve(import.meta.dir, "eval-fixtures/grading");
   const dir = join(scratch, "data/candidates/grading");
-  await cp(join(example, "resume.md"), join(dir, "resume.md"));
-  const transcript = await read(join(example, "sessions/2026-12-08-1000.md"));
+  await cp(join(fixtures, "resume.md"), join(dir, "resume.md"));
+  const transcript = await read(join(fixtures, "session.md"));
   // Their own criteria, so that a change to the bundled interviewers doesn't change this eval
   const persona = (role: string, criteria: string[]) =>
     `---\ntitle: ${role}\n---\n\nYou are a ${role.toLowerCase()}.\n\n## Evaluation Criteria\n\n${criteria.map((c) => `- ${c}\n`).join("")}`;
@@ -378,6 +385,7 @@ async function evalGrading() {
         await save(`grading-${id}.json`, JSON.stringify(summary, null, 2));
         check(step, `${id} grades`, true, `${summary.score}/10`);
         checkAddress(`${step}:${id}`, summary);
+        checkLength(`${step}:${id}`, summary);
         return { id, expected, summary };
       } catch (err) {
         check(step, `${id} grades`, false, (err as Error).message);

@@ -28,7 +28,7 @@ test("the example is open to everyone", async () => {
   const example = await (await get("/api/example")).json();
   expect(example).toMatchObject({
     name: "alex-rivera",
-    sessions: [{ interviewer: "job-skills", mode: "interview", scoreStatus: "done", score: 8 }],
+    sessions: [{ interviewer: "hiring-manager", mode: "interview", scoreStatus: "done", score: 7 }],
   });
   expect(await (await get("/api/sample-resume")).json()).toHaveProperty("content");
 });

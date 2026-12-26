@@ -137,6 +137,9 @@ From [data-design.md](data-design.md). Existing files must keep working without 
 - [x] Deploy with very low limits (2026-12-26: 20 voice minutes and 3 interviews per space, given as options to `wrangler deploy`, not in `wrangler.jsonc`)
 - [ ] Close it to new spaces once Roman has one, and test a real iPhone or Android phone, including one call over 15 minutes
 - [x] Add "Deploy your own" and the live link to `README.md`, and raise the limits to 30 minutes with no interview limit
+- [x] Deploy from GitHub: every push to `main` runs the checks and then deploys (2026-12-26). The keys stay in Cloudflare; GitHub has only a token for this Worker
+- [x] New example (Alex Rivera, a web developer), shorter feedback, and an interviewer told not to make up company facts (2026-12-26). The notes prompt keeps its old wording, because the new one was no better in the evals
+- [ ] The coach's notes sometimes include a detail the candidate didn't say (the `notes: supported` eval fails now and then). Try a stronger model just for the notes
 - [ ] Share the link
 
 ## Later, if needed

@@ -149,6 +149,14 @@ async function updateProfile(params: AnalysisParams, summary: SessionSummary): P
     earlierSessions: sessions.slice(current + 1),
   });
   // Strict: a truncated or untagged reply must never replace the profile
-  const updated = extractTagged(await getRunner()(task), "profile", { strict: true });
+  const ask = async () => extractTagged(await getRunner()(task), "profile", { strict: true });
+  let updated: string;
+  try {
+    updated = await ask();
+  } catch (err) {
+    // As with the feedback, a second try usually works, for example after empty tags
+    console.warn(`Asking for the notes again: ${(err as Error).message}`);
+    updated = await ask();
+  }
   await saveProfile(candidate, `${updated}\n`);
 }

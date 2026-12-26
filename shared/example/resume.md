@@ -1,21 +1,22 @@
 # Alex Rivera
 
-Senior Backend Engineer · Toronto, ON
+Web Developer · Toronto, ON
 
 ## Experience
 
-**Northwind Logistics** — Senior Backend Engineer (2022 – present)
-- Owns the shipment-tracking platform: Go services on Kubernetes, PostgreSQL, Kafka.
-- Led the move from nightly batch ETA updates to streaming updates; carrier ETA freshness went from 24 hours to under 2 minutes.
-- Cut p99 latency of the tracking API from 900 ms to 180 ms by adding a Redis read-through cache and fixing N+1 queries.
-- Mentors two mid-level engineers; runs the team's on-call rotation.
+**Maple & Main** (online home goods store) — Web Developer (2024 – present)
+- Builds and maintains the store's website with React, TypeScript and Node.js, in a team of five.
+- Turned a four-page checkout into a single page; abandoned carts fell from 70% to 61%.
+- Cut the product page's load time from 5 seconds to 2 by shrinking images and loading reviews last.
+- Takes turns handling bugs reported by customer support.
 
-**Brightpath Health** — Backend Engineer (2019 – 2022)
-- Built HIPAA-compliant appointment scheduling APIs in Python (Django) on AWS.
-- Designed the audit-logging pipeline (SQS → Lambda → S3 + Athena) used for compliance reviews.
+**Harbour Dental Group** — Junior Web Developer (2022 – 2024)
+- Built an online booking page, so patients no longer had to call to make an appointment.
+- Added email reminders the day before each visit.
+- Kept the websites of six clinics up to date.
 
-**Copperleaf Software** — Software Developer (2016 – 2019)
-- Java/Spring developer on an asset-planning product for utilities; moved the reporting module from server-rendered pages to a REST API.
+## Skills
+JavaScript, TypeScript, React, Node.js, HTML, CSS, SQL, Git
 
 ## Education
-B.Sc. Computer Science, University of Waterloo (2016)
+Diploma in Computer Programming (2022)
