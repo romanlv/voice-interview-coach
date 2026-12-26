@@ -169,6 +169,21 @@ npx wrangler deploy --secrets-file ~/interview-coach.env --domain coach.example.
 
 Later deployments keep the secrets, so leave out `--secrets-file`, but repeat the other options.
 
+### Deploy from GitHub
+
+`.github/workflows/ci.yml` runs `bun run check` on every pull request and on every push to `main`. After a push to `main` it can also deploy; **Run workflow** on the Actions page does the same by hand. Without the settings below it only checks.
+
+Deploy once from your computer first, as above: that creates the Worker, its domain and its secrets, and the workflow leaves the domain and the secrets as they are. Then add these on GitHub, under **Settings > Secrets and variables > Actions**:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID |
+| Variable | `DEPLOY_DOMAIN` | The domain, such as `coach.example.com`; used to check that the site answers |
+| Variable | `TURNSTILE_SITE_KEY` | The site key of your Turnstile widget, which is public |
+| Secret | `CLOUDFLARE_API_TOKEN` | An account API token with the Workers role **Editor**, only for this Worker |
+
+The Deepgram, OpenRouter and Turnstile secret keys stay in Cloudflare; don't add them to GitHub.
+
 **Costs:** you pay for every visitor. The voice call is most of it, at about $0.075 a minute in December 2026, so 30 minutes cost about $2.25; preparing and scoring an interview costs well under a cent. The limits are per space, and nothing limits the whole site, so use a prepaid Deepgram balance without auto top-up and a spending limit on the OpenRouter key. `ALLOW_NEW_SPACES: false` closes the site to new visitors.
 
 ## Stack
