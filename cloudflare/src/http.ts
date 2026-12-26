@@ -25,20 +25,30 @@ export function serverError(step: string, err: unknown): Response {
 
 export const TOO_LARGE = Symbol("too large");
 
+/** The whole body; TOO_LARGE as soon as it is over the limit. */
+export async function readBytes(
+  request: Request,
+  max: number,
+): Promise<Uint8Array<ArrayBuffer> | typeof TOO_LARGE> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > max) return TOO_LARGE;
+    chunks.push(chunk);
+  }
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+
 /** The JSON body; null if there is none or it isn't JSON, TOO_LARGE if it is over the hard limit. */
 export async function readJson(request: Request): Promise<unknown> {
   if (!request.body || !request.headers.get("Content-Type")?.startsWith("application/json")) {
     return null;
   }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of request.body) {
-    size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES) return TOO_LARGE;
-    chunks.push(chunk);
-  }
+  const bytes = await readBytes(request, MAX_BODY_BYTES);
+  if (bytes === TOO_LARGE) return TOO_LARGE;
   try {
-    return JSON.parse(await new Blob(chunks).text());
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
   }

@@ -1,8 +1,13 @@
-import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
+import {
+  createSdkMcpServer,
+  query,
+  type SDKUserMessage,
+  tool,
+} from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { listVirtualDir, readVirtualFile } from "../virtual-fs.ts";
 import { logDone, logStart, logText, logToolCall, logToolError } from "./log.ts";
-import type { AgentRunner, ModelConfig } from "../../../../../shared/runner.ts";
+import type { AgentRunner, ModelConfig, TaskFile } from "../../../../../shared/runner.ts";
 
 // Model turns, not messages; plenty for "maybe read an older session, then answer"
 const MAX_TURNS = 25;
@@ -70,9 +75,28 @@ function cliEnv(): Record<string, string | undefined> {
   };
 }
 
+/** Files can only be sent as a stream of messages, which here has just one. */
+async function* withFiles(message: string, files: TaskFile[]): AsyncGenerator<SDKUserMessage> {
+  yield {
+    type: "user",
+    parent_tool_use_id: null,
+    message: {
+      role: "user",
+      content: [
+        { type: "text", text: message },
+        ...files.map(({ type, base64: data }) =>
+          type === "application/pdf"
+            ? ({ type: "document", source: { type: "base64", media_type: type, data } } as const)
+            : ({ type: "image", source: { type: "base64", media_type: type, data } } as const),
+        ),
+      ],
+    },
+  };
+}
+
 /** Runs tasks through the Claude Agent SDK, which can bill a Claude subscription (personal use). */
 export function createClaudeCodeRunner({ model, effort }: ModelConfig): AgentRunner {
-  return async ({ systemPrompt, message, label, timeoutMs, signal }) => {
+  return async ({ systemPrompt, message, files, label, timeoutMs, signal }) => {
     logStart(
       label,
       `claude-code:${model}${process.env.CLAUDE_CODE_OAUTH_TOKEN ? " (subscription)" : ""}`,
@@ -87,7 +111,7 @@ export function createClaudeCodeRunner({ model, effort }: ModelConfig): AgentRun
 
     try {
       const run = query({
-        prompt: message,
+        prompt: files ? withFiles(message, files) : message,
         options: {
           model,
           effort,

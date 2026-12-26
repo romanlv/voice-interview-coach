@@ -19,7 +19,7 @@ export function PrivacyText({ config: { contact } }: { config: OnlineConfig }) {
     },
     {
       title: "Who processes it",
-      text: "Deepgram turns your speech into text and speaks for the interviewer. OpenRouter passes your texts to the AI model that writes the questions and the feedback. Cloudflare stores your space.",
+      text: "Deepgram turns your speech into text and speaks for the interviewer. OpenRouter passes your texts to the AI model that writes the questions and the feedback. If you upload a resume file, it is turned into text the same way, and the file itself isn't saved in your space. Cloudflare stores your space.",
     },
     {
       title: "Who can read it",

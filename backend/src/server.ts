@@ -10,14 +10,15 @@ import { isSlug, parsePromptRequest, parseSessionEndRequest } from "../../shared
 import { isSessionName } from "../../shared/session-record.ts";
 import { retrySession, scoreSession } from "./features/session/score-session.ts";
 import { describeTokenError } from "./features/session/token-error.ts";
-import { generatePrompt, readJob } from "./features/llm/agent.ts";
+import { generatePrompt, readJob, readResumeFile } from "./features/llm/agent.ts";
+import { ResumeFileError } from "../../shared/resume-file.ts";
 import {
   parseFileContent,
   parseFilePath,
   parseStatus,
   readOnlyReason,
 } from "../../shared/file-params.ts";
-import { EXAMPLE_NAME, readExample, readExampleResume } from "./features/storage/example.ts";
+import { EXAMPLE_NAME, readExample, readSampleResume } from "./features/storage/example.ts";
 import { listSessionItems, readSession } from "./features/storage/session-reader.ts";
 import { readUserFile, setFileStatus, writeUserFile } from "./features/storage/user-files.ts";
 import { GREETING } from "../../shared/prompts.ts";
@@ -162,6 +163,22 @@ async function retryRoute(req: Request, candidate: string, name: string): Promis
   }
 }
 
+/** The body is the file; the answer is its text, which isn't saved yet. */
+async function resumeFileRoute(req: Request): Promise<Response> {
+  // Like JSON, a type that other websites can't send
+  if (req.headers.get("content-type") !== "application/octet-stream") {
+    return badRequest("Expected a file");
+  }
+  try {
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    return Response.json(await readResumeFile(bytes, req.signal));
+  } catch (err) {
+    if (err instanceof ResumeFileError) return badRequest(err.message);
+    console.error("Resume file error:", err);
+    return Response.json({ error: "The model couldn't read it" }, { status: 500 });
+  }
+}
+
 // Only this computer by default: there is no login
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT) || 8082;
@@ -211,8 +228,16 @@ Bun.serve({
       PUT: saveFileRoute(true),
     },
 
+    "/api/resume-file": {
+      POST: (req, server) => {
+        // An agent run that can exceed idleTimeout
+        server.timeout(req, 0);
+        return resumeFileRoute(req);
+      },
+    },
+
     "/api/sample-resume": {
-      GET: async () => Response.json({ name: EXAMPLE_NAME, content: await readExampleResume() }),
+      GET: async () => Response.json({ name: EXAMPLE_NAME, content: await readSampleResume() }),
     },
 
     "/api/example": { GET: async () => Response.json(await readExample()) },

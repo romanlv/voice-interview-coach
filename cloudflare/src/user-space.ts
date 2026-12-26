@@ -95,6 +95,13 @@ export class UserSpace extends DurableObject<Cloudflare.Env> {
     return { valid, empty: valid && this.#store.spaceName() === "" };
   }
 
+  /** Whether this visitor may have one more file read; null if the secret is wrong. */
+  async takeUpload(secret: string): Promise<boolean | null> {
+    const hash = await hashSecret(secret);
+    if (!this.#store.hasSecret(hash)) return null;
+    return this.#store.takeUpload(parseSettings(this.env).usage.resumeUploads);
+  }
+
   /** Adds a name and resume after the data was deleted; false if the secret is wrong or it has some. */
   async refill(secret: string, name: string, resume: string): Promise<boolean> {
     const hash = await hashSecret(secret);

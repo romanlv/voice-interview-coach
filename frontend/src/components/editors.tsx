@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { joinCriteria, splitCriteria } from "../../../shared/criteria.ts";
 import { parseFacts, setFacts } from "../../../shared/facts.ts";
-import { fetchSampleResume } from "../features/api/client";
+import { fetchSampleResume, readResumeFile } from "../features/api/client";
 import { createDoc, type Doc, replaceDoc } from "../features/api/library.ts";
 import { addFile } from "../features/api/space.ts";
 import { useApp } from "../hooks/useApp";
@@ -85,7 +85,17 @@ export function ResumeEditor({
   const { text } = form;
   const name = form.name.trim();
   const badName = name !== "" && !isProfileName(name);
-  const setText = (value: string) => setForm({ ...form, text: value });
+  // The name may change while a file is being read
+  const setText = (value: string) => setForm((current) => ({ ...current, text: value }));
+
+  async function readFile(file: File) {
+    const { plainName, content } = await readResumeFile(file);
+    // A typed name stays
+    if (isProfileName(plainName)) {
+      setForm((current) => (current.name.trim() ? current : { ...current, name: plainName }));
+    }
+    return content;
+  }
 
   async function useSample() {
     try {
@@ -138,7 +148,7 @@ export function ResumeEditor({
           label="Resume"
           // The page's title says it already
           labelHidden={candidate !== null}
-          placeholder="Paste the text. From a PDF or Word file, copy the text and paste it here."
+          placeholder="Paste the text, or upload a file below: PDF, Word, a photo or another format."
           size="text"
           value={text}
           onChange={setText}
@@ -147,6 +157,7 @@ export function ResumeEditor({
           value={text}
           onChange={setText}
           max={max}
+          readFile={readFile}
           extra={
             !candidate && (
               <Button type="button" variant="link" size="inline" onClick={useSample}>

@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react";
-import { type FormEvent, useState } from "react";
-import { fetchSampleResume } from "../../features/api/client";
+import { type FormEvent, useCallback, useRef, useState } from "react";
+import { fetchSampleResume, readResumeFile } from "../../features/api/client";
 import { ApiError } from "../../features/api/request.ts";
 import { createSpace, type OnlineConfig } from "../../features/api/space.ts";
 import { humanize } from "../../lib/library";
@@ -23,6 +23,9 @@ interface StartPageProps {
   /** The device turned out to have a space already */
   onHasSpace: () => void;
 }
+
+/** How long a file waits for the bot check, which is usually done in a second or two */
+const CHECK_WAIT_MS = 10_000;
 
 /** The first thing a visitor sees, and the form that opens a space for them. */
 export function StartPage(props: StartPageProps) {
@@ -75,7 +78,13 @@ function ResumeStep({
 }: StartPageProps & { onBack: () => void }) {
   const [name, setName] = useState("");
   const [resume, setResume] = useState("");
-  const [token, setToken] = useState<string | null>(null);
+  const [token, setTokenState] = useState<string | null>(null);
+  // Also outside the state, so that a file can wait for the next one
+  const latestToken = useRef<string | null>(null);
+  const setToken = useCallback((value: string | null) => {
+    latestToken.current = value;
+    setTokenState(value);
+  }, []);
   // A new widget for every try, because a token works once
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -96,6 +105,35 @@ function ResumeStep({
     }
   }
 
+  const renewCheck = () => {
+    setToken(null);
+    setAttempt((n) => n + 1);
+  };
+
+  async function readFile(file: File) {
+    const { name: found, content } = await convert(file);
+    // A typed name stays
+    setName((current) => (current.trim() ? current : found));
+    return content;
+  }
+
+  async function convert(file: File) {
+    if (!siteKey) return readResumeFile(file);
+    const until = Date.now() + CHECK_WAIT_MS;
+    while (!latestToken.current && Date.now() < until) {
+      // oxlint-disable-next-line no-await-in-loop -- polling
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    if (!latestToken.current) {
+      throw new Error("First complete the check below that you're a person, then try again.");
+    }
+    try {
+      return await readResumeFile(file, latestToken.current);
+    } finally {
+      renewCheck();
+    }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -108,8 +146,7 @@ function ResumeStep({
       if (err instanceof ApiError && err.code === "has_space") return onHasSpace();
       setError((err as Error).message);
       setSaving(false);
-      setToken(null);
-      setAttempt((n) => n + 1);
+      renewCheck();
     }
   }
 
@@ -139,7 +176,7 @@ function ResumeStep({
         <div>
           <InlineText
             label="Resume"
-            placeholder="Paste the text. From a PDF or Word file, copy the text and paste it here."
+            placeholder="Paste the text, or upload a file below: PDF, Word, a photo or another format."
             size="text"
             value={resume}
             onChange={setResume}
@@ -148,6 +185,7 @@ function ResumeStep({
             value={resume}
             onChange={setResume}
             max={max}
+            readFile={readFile}
             extra={
               <Button type="button" variant="link" size="inline" onClick={useSample}>
                 Use a sample

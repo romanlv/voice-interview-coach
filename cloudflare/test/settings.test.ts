@@ -20,13 +20,14 @@ test.each([0, "0", false, "false"])("%j turns a setting off", (off) => {
     MAX_SAVED_FILES: off,
     MAX_VOICE_MINUTES: off,
     MAX_INTERVIEW_STARTS: off,
+    MAX_RESUME_UPLOADS: off,
   });
   expect(settings).toEqual({
     allowNewSpaces: false,
     contact: null,
     turnstile: null,
     limits: { resumeChars: null, jobChars: null, interviewerChars: null, savedFiles: null },
-    usage: { voiceMinutes: null, starts: null },
+    usage: { voiceMinutes: null, starts: null, resumeUploads: null },
   });
 });
 

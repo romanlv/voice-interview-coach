@@ -61,6 +61,9 @@ export interface NewFileRequest {
   content: string;
 }
 
+/** Carries the bot check of POST /api/resume-file, whose body is the file itself */
+export const BOT_CHECK_HEADER = "X-Bot-Check";
+
 /** Online, every failed request has one of these next to its message: { error, code } */
 export type ErrorCode =
   | "bad_request"
@@ -75,6 +78,9 @@ export type ErrorCode =
   | "bot_check_down"
   | "too_long"
   | "too_many_files"
+  /** The uploaded file isn't a resume that can be read */
+  | "bad_file"
+  | "too_many_uploads"
   | "already_exists"
   /** Less than a minute left */
   | "no_minutes"

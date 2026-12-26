@@ -65,7 +65,7 @@ export function createLangChainRunner({ provider, model, effort }: ModelConfig):
       throw err;
     }));
 
-  return async ({ systemPrompt, message, label, timeoutMs, signal }) => {
+  return async ({ systemPrompt, message, files, label, timeoutMs, signal }) => {
     logStart(label, `${provider}:${model}`);
     const startedAt = Date.now();
 
@@ -78,7 +78,25 @@ export function createLangChainRunner({ provider, model, effort }: ModelConfig):
         systemPrompt,
       });
       const stream = await agent.stream(
-        { messages: [{ role: "user", content: message }] },
+        {
+          messages: [
+            {
+              role: "user",
+              content: files
+                ? [
+                    { type: "text", text: message },
+                    ...files.map(({ type, base64: data }) => ({
+                      type: type === "application/pdf" ? "file" : "image",
+                      mimeType: type,
+                      data,
+                      // OpenAI requires a name for a PDF
+                      metadata: { filename: "document" },
+                    })),
+                  ]
+                : message,
+            },
+          ],
+        },
         {
           streamMode: "updates",
           recursionLimit: RECURSION_LIMIT,

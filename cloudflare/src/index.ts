@@ -1,4 +1,5 @@
 import {
+  BOT_CHECK_HEADER,
   type LinkResponse,
   type NewSpaceRequest,
   type OnlineConfig,
@@ -29,7 +30,8 @@ import {
   setCookie,
 } from "./link.ts";
 import { parseName } from "./names.ts";
-import { HARD_MAX_CHARS, parseSettings } from "./settings.ts";
+import { readResumeUpload } from "./resume-upload.ts";
+import { HARD_MAX_CHARS, parseSettings, type Settings } from "./settings.ts";
 import { checkTurnstile } from "./turnstile.ts";
 
 export { UserSpace } from "./user-space.ts";
@@ -58,9 +60,42 @@ function config(env: Cloudflare.Env): OnlineConfig {
   };
 }
 
+/** The answer to a visitor without a space who may not have one, or null if they may. */
+async function refuseNewVisitor(
+  { allowNewSpaces, turnstile }: Settings,
+  token: unknown,
+): Promise<Response | null> {
+  if (!allowNewSpaces) return fail(403, "closed", "This copy is closed to new visitors");
+  if (!turnstile) return null;
+  const result = await checkTurnstile(token, turnstile.secretKey);
+  if (result === "failed") {
+    return fail(403, "bot_check_failed", "The bot check didn't pass. Please try again");
+  }
+  return result === "down"
+    ? fail(503, "bot_check_down", "The bot check isn't working right now")
+    : null;
+}
+
+/** Whoever asks, the number of paid requests is limited: by their space, or by the bot check. */
+const readUpload = (request: Request, env: Cloudflare.Env) =>
+  readResumeUpload(request, env, async () => {
+    const key = readCookie(request);
+    const allowed = key && (await findSpace(env, key)?.takeUpload(key.secret));
+    if (allowed) return null;
+    if (allowed === false) {
+      return fail(
+        403,
+        "too_many_uploads",
+        "This space has used up its file uploads. Paste the text",
+      );
+    }
+    return refuseNewVisitor(parseSettings(env), request.headers.get(BOT_CHECK_HEADER));
+  });
+
 async function createSpace(request: Request, env: Cloudflare.Env): Promise<Response> {
   const url = new URL(request.url);
-  const { allowNewSpaces, turnstile, limits } = parseSettings(env);
+  const settings = parseSettings(env);
+  const { limits } = settings;
   const body = await readJson(request);
   if (body === TOO_LARGE) return tooLong();
   const fields = (body ?? {}) as Partial<Record<keyof NewSpaceRequest, unknown>>;
@@ -79,16 +114,8 @@ async function createSpace(request: Request, env: Cloudflare.Env): Promise<Respo
     return ok({ link: formatLink(url, current) } satisfies LinkResponse);
   }
 
-  if (!allowNewSpaces) return fail(403, "closed", "This copy is closed to new visitors");
-  if (turnstile) {
-    const result = await checkTurnstile(fields.turnstileToken, turnstile.secretKey);
-    if (result === "failed") {
-      return fail(403, "bot_check_failed", "The bot check didn't pass. Please try again");
-    }
-    if (result === "down") {
-      return fail(503, "bot_check_down", "The bot check isn't working right now");
-    }
-  }
+  const refusal = await refuseNewVisitor(settings, fields.turnstileToken);
+  if (refusal) return refusal;
   const id = env.USER_SPACE.newUniqueId();
   const key = { spaceId: id.toString(), secret: newSecret() };
   await env.USER_SPACE.get(id).create(await hashSecret(key.secret), name, resume.content);
@@ -124,7 +151,7 @@ async function route(request: Request, env: Cloudflare.Env): Promise<Response> {
   const changes = !reads || request.headers.has("Upgrade");
   if (changes && !isSameOrigin(request)) return badRequest("This request came from another site");
 
-  // The only answers that need no space. None of them has a visitor's data.
+  // The only answers that need no space. None of them has a visitor's saved data.
   switch (`${request.method} ${url.pathname}`) {
     case "GET /api/config":
       return ok(config(env));
@@ -132,6 +159,8 @@ async function route(request: Request, env: Cloudflare.Env): Promise<Response> {
       return ok(EXAMPLE);
     case "GET /api/sample-resume":
       return ok(SAMPLE_RESUME);
+    case "POST /api/resume-file":
+      return readUpload(request, env);
     case "POST /api/space":
       return createSpace(request, env);
     case "POST /api/link":

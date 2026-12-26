@@ -39,6 +39,22 @@ export class Visitor {
     return answer;
   }
 
+  /** Sends a file's bytes, as the page does */
+  async upload(content: string | Uint8Array, headers = {}) {
+    const request = new Request<unknown, IncomingRequestCfProperties>(`${ORIGIN}/api/resume-file`, {
+      method: "POST",
+      headers: {
+        Origin: ORIGIN,
+        "Content-Type": "application/octet-stream",
+        ...(this.cookie && { Cookie: this.cookie }),
+        ...headers,
+      },
+      body: content,
+    });
+    const res = await worker.fetch(request, { ...env, ...this.#settings } as Cloudflare.Env);
+    return { status: res.status, body: await res.json<{ content?: string; code?: string }>() };
+  }
+
   get = async (path: string) => (await this.send("GET", path)).body;
 
   get key() {

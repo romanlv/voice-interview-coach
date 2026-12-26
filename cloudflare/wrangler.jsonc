@@ -34,6 +34,8 @@
     "MAX_VOICE_MINUTES": 30,
     // Off: the minutes are the limit. Each start still costs one small model request.
     "MAX_INTERVIEW_STARTS": 0,
+    // Files turned into text, also for the whole life of a space; each costs a model request or two
+    "MAX_RESUME_UPLOADS": 20,
     // Per model answer
     "MAX_OUTPUT_TOKENS": 16000,
     "LLM_MODEL": "openrouter:deepseek/deepseek-v4.1-flash-1214",

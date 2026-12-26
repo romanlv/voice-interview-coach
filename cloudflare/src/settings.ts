@@ -13,7 +13,7 @@ export interface Settings {
   turnstile: { siteKey: string; secretKey: string } | null;
   limits: OnlineConfig["limits"];
   /** Per space, for good; null means no limit */
-  usage: { voiceMinutes: number | null; starts: number | null };
+  usage: { voiceMinutes: number | null; starts: number | null; resumeUploads: number | null };
 }
 
 /** What only an interview needs */
@@ -113,6 +113,7 @@ export function parseSettings(source: object): Settings {
     usage: {
       voiceMinutes: limit(env, "MAX_VOICE_MINUTES", 30),
       starts: limit(env, "MAX_INTERVIEW_STARTS", 10),
+      resumeUploads: limit(env, "MAX_RESUME_UPLOADS", 20),
     },
   };
 }

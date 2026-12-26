@@ -5,6 +5,7 @@ import {
   type SessionSummary,
   toSessionSummary,
 } from "../../../../shared/output.ts";
+import { convertResume } from "../../../../shared/resume-file.ts";
 import type { PromptRequest, SessionParams } from "../../../../shared/session-params.ts";
 import {
   interviewerPath,
@@ -62,6 +63,10 @@ export async function generatePrompt(params: PromptRequest, signal?: AbortSignal
   const task = promptTask(params, { profile, resume, persona, position: positionText, sessions });
   return readPrompt(await getRunner()({ ...task, signal }), params.mode);
 }
+
+/** An uploaded resume as markdown. Throws a ResumeFileError if the file is the problem. */
+export const readResumeFile = (bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal) =>
+  convertResume(bytes, getRunner(), signal);
 
 // --- Post-session: summary for the user now, profile update in the background ---
 

@@ -1,3 +1,7 @@
+import { MAX_RESUME_FILE_BYTES } from "../../../../shared/file-params.ts";
+import type { ConvertedResume } from "../../../../shared/resume-file.ts";
+import { BOT_CHECK_HEADER } from "../../../../shared/space.ts";
+import { toJpeg } from "../../lib/image.ts";
 import { requestJson, sendJson } from "./request.ts";
 import type {
   Mode,
@@ -11,6 +15,8 @@ import type {
 // agent run; session end = 120s summary run
 const PROMPT_TIMEOUT_MS = 240_000;
 const SESSION_END_TIMEOUT_MS = 180_000;
+// A scanned PDF takes two agent runs of up to 90s
+const RESUME_FILE_TIMEOUT_MS = 200_000;
 const TOKEN_TIMEOUT_MS = 15_000;
 const FILE_TIMEOUT_MS = 15_000;
 
@@ -77,6 +83,31 @@ export async function fetchDeepgramToken(): Promise<VoiceToken> {
 /** Saves the transcript and returns its analysis; null when the transcript saved but analysis failed. */
 export function endSession(req: SessionEndRequest): Promise<SessionSummary | null> {
   return sendJson("POST", "api/session/end", req, SESSION_END_TIMEOUT_MS, "Saving the session");
+}
+
+/** A resume in almost any format, as markdown without contact details. It isn't saved yet. */
+export async function readResumeFile(
+  file: File,
+  botCheck?: string | null,
+): Promise<ConvertedResume> {
+  const isImage = file.type.startsWith("image/") || /\.hei[cf]$/i.test(file.name);
+  const body = isImage ? await toJpeg(file) : file;
+  if (body.size > MAX_RESUME_FILE_BYTES) {
+    throw new Error("This file is over 5 MB. Try a smaller one, or copy and paste the text.");
+  }
+  return requestJson<ConvertedResume>(
+    "api/resume-file",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        ...(botCheck && { [BOT_CHECK_HEADER]: botCheck }),
+      },
+      body,
+    },
+    RESUME_FILE_TIMEOUT_MS,
+    "Reading the file",
+  );
 }
 
 export const fetchSampleResume = () =>

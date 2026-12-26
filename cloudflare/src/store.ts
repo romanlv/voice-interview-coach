@@ -189,6 +189,15 @@ export class SpaceStore {
     });
   }
 
+  /** Counts an uploaded file, unless the space has used them all. Deleting the data keeps the count. */
+  takeUpload(max: number | null): boolean {
+    // Not a column of `space`: tables that already exist can't get new ones yet
+    const used = this.#storage.kv.get<number>("resume_uploads") ?? 0;
+    if (max !== null && used >= max) return false;
+    this.#storage.kv.put("resume_uploads", used + 1);
+    return true;
+  }
+
   // --- Files ---
 
   single(kind: SingleKind): string | null {

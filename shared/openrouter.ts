@@ -1,4 +1,11 @@
-import { type AgentRunner, type ModelConfig, quietLog, RunError, type RunLog } from "./runner.ts";
+import {
+  type AgentRunner,
+  type ModelConfig,
+  quietLog,
+  RunError,
+  type RunLog,
+  type TaskFile,
+} from "./runner.ts";
 
 const API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MAX_ATTEMPTS = 3;
@@ -9,6 +16,17 @@ const SORTS = ["price", "throughput", "latency"] as const;
 
 const NO_TOOLS_NOTE =
   "You have no file tools in this run. Work only from the files included in the message.";
+
+// OpenRouter turns a PDF into text before the model sees it. Without this it would use an engine that
+// costs more and sends the file to one more company.
+const PDF_PLUGIN = { id: "file-parser", pdf: { engine: "cloudflare-ai" } };
+
+const toContentPart = ({ type, base64 }: TaskFile) => {
+  const url = `data:${type};base64,${base64}`;
+  return type === "application/pdf"
+    ? { type: "file", file: { filename: "document.pdf", file_data: url } }
+    : { type: "image_url", image_url: { url } };
+};
 
 export interface OpenRouterSettings {
   apiKey: string;
@@ -146,7 +164,7 @@ export function createOpenRouterRunner(
     return data;
   }
 
-  return async ({ systemPrompt, message, label, timeoutMs, signal }) => {
+  return async ({ systemPrompt, message, files = [], label, timeoutMs, signal }) => {
     log({ type: "start", label, model: `openrouter:${model}` });
     const startedAt = Date.now();
     const seconds = () => (Date.now() - startedAt) / 1000;
@@ -156,8 +174,15 @@ export function createOpenRouterRunner(
       model,
       messages: [
         { role: "system", content: `${systemPrompt}\n\n${NO_TOOLS_NOTE}` },
-        { role: "user", content: message },
+        {
+          role: "user",
+          content:
+            files.length > 0
+              ? [{ type: "text", text: message }, ...files.map(toContentPart)]
+              : message,
+        },
       ],
+      ...(files.some((f) => f.type === "application/pdf") && { plugins: [PDF_PLUGIN] }),
       ...(maxOutputTokens > 0 && { max_tokens: maxOutputTokens }),
       // OpenRouter maps a level the model lacks to the nearest one it has
       ...(effort && { reasoning: { effort } }),

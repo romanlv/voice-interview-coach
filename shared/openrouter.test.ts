@@ -140,3 +140,27 @@ test("passes usage to the log", async () => {
   expect(events.map((e) => e.type)).toEqual(["start", "answer", "done"]);
   expect(events[2]).toMatchObject({ host: "Host", tokensIn: 10, tokensOut: 20, cost: 0.001 });
 });
+
+test("sends files after the message, and has PDFs read by the free engine", async () => {
+  const { fetchImpl, requests } = fakeFetch(answer("hi"), answer("hi"));
+  const run = createOpenRouterRunner(config, settings, { fetchImpl, log });
+  await run({ ...task, files: [{ type: "application/pdf", base64: "QQ==" }] });
+  await run({ ...task, files: [{ type: "image/jpeg", base64: "Qg==" }] });
+  const [pdf, image] = requests.map((r) => r.body);
+  expect(pdf).toMatchObject({
+    messages: [
+      {},
+      {
+        content: [
+          { type: "text", text: "hello" },
+          { type: "file", file: { file_data: "data:application/pdf;base64,QQ==" } },
+        ],
+      },
+    ],
+    plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }],
+  });
+  expect(image).toMatchObject({
+    messages: [{}, { content: [{}, { image_url: { url: "data:image/jpeg;base64,Qg==" } }] }],
+  });
+  expect(image).not.toHaveProperty("plugins");
+});

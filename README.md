@@ -51,7 +51,7 @@ data/
     your-target-role.md    ← job description (optional, tailors questions)
 ```
 
-**To get started:** open the app and choose **Add your resume** on the setup screen: paste it, upload a `.md` or `.txt` file, or use the sample. You can add saved positions there too. Or create the files yourself, as `data/candidates/{your-name}/resume.md`. Plain markdown, no special format required.
+**To get started:** open the app and choose **Add your resume** on the setup screen: paste it, upload a file, or use the sample. Your LLM turns a PDF, Word file, photo or almost any other format into markdown, without your name and contact details, for you to check before saving. You can add saved positions there too. Or create the files yourself, as `data/candidates/{your-name}/resume.md`. Plain markdown, no special format required.
 
 Positions are optional — add a markdown file with the job description and requirements to get role-specific questions.
 

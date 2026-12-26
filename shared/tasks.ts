@@ -4,9 +4,10 @@ import {
   INTERVIEW_SYSTEM_PROMPT,
   PRACTICE_SYSTEM_PROMPT,
   PROFILE_UPDATE_SYSTEM_PROMPT,
+  RESUME_SYSTEM_PROMPT,
   SESSION_SUMMARY_SYSTEM_PROMPT,
 } from "./prompts.ts";
-import type { AgentTask } from "./runner.ts";
+import type { AgentTask, TaskFile } from "./runner.ts";
 import type { Mode, PromptRequest, SessionParams } from "./session-params.ts";
 import type { SessionRecord } from "./session-record.ts";
 import { dropRepeatedJob, hasJobText } from "./transcript.ts";
@@ -18,6 +19,8 @@ import { dropRepeatedJob, hasJobText } from "./transcript.ts";
 const PROMPT_TIMEOUT_MS = 150_000;
 const SUMMARY_TIMEOUT_MS = 120_000;
 const PROFILE_UPDATE_TIMEOUT_MS = 180_000;
+// The page waits twice as long, because a scanned PDF takes two tasks
+const RESUME_TIMEOUT_MS = 90_000;
 
 /** A file's text, or null if it doesn't exist */
 type FileText = string | null;
@@ -50,6 +53,20 @@ const datedFeedback = (tag: string, records: SessionRecord[]) => {
     }));
   return `<${tag}>\n${feedback.map((f) => JSON.stringify(f)).join("\n") || "(none yet)"}\n</${tag}>`;
 };
+
+/** Copies an uploaded resume as markdown, in <resume> tags after its <name>; NONE if there isn't one. */
+export function resumeTask(content: { text: string } | { files: TaskFile[] }): AgentTask {
+  const inText = "text" in content;
+  return {
+    systemPrompt: RESUME_SYSTEM_PROMPT,
+    message: inText
+      ? `Convert this resume to markdown.\n\n<file>\n${content.text}\n</file>`
+      : "Convert the attached resume to markdown. Several images are its pages, in order.",
+    ...(!inText && { files: content.files }),
+    label: "Reading resume file",
+    timeoutMs: RESUME_TIMEOUT_MS,
+  };
+}
 
 /** Reads the answer to promptTask. */
 export function readPrompt(answer: string, mode: Mode): string {

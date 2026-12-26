@@ -1,7 +1,15 @@
+/** A file the model reads itself, without a tool */
+export interface TaskFile {
+  type: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+  base64: string;
+}
+
 /** One agent run: a system prompt plus a single task message, answered with at most read-only access to the data dir. */
 export interface AgentTask {
   systemPrompt: string;
   message: string;
+  /** Sent after the message */
+  files?: TaskFile[];
   /** The step, shown in logs and errors; never a name or other personal text */
   label: string;
   timeoutMs: number;

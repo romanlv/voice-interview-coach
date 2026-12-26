@@ -16,6 +16,8 @@ export type ArchivableFile = Extract<UserFile, { kind: "position" | "interviewer
 export type ReadableFile = UserFile | { kind: "profile"; candidate: string };
 
 export const MAX_FILE_CHARS = 100_000;
+/** An uploaded resume, before it is turned into text */
+export const MAX_RESUME_FILE_BYTES = 5_000_000;
 const MAX_NAME_CHARS = 80;
 
 const isName = (s: string | undefined): s is string =>
