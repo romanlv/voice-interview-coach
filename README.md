@@ -11,15 +11,27 @@ A voice-based AI interview coach that conducts realistic mock interviews using y
 - The live interview runs on the Deepgram Voice Agent API: Flux speech-to-text, a fast LLM for replies, Aura-2 speech
 - After each session, the agent scores it from that interviewer's point of view and updates the coach's notes; each transcript is saved as a markdown file, with its score and feedback next to it as `.json`
 
-There are two ways to run it, from the same code:
+## Two Ways to Run It: Local or Cloudflare
 
-| | On your computer (default) | Online |
+**Local is the default.** It's for your own practice: everything stays in plain files you can read and edit. **The Cloudflare version** is for sharing it with others, or for practicing on your phone. It is optional, and the local app doesn't need it.
+
+| | Local | Cloudflare |
 | --- | --- | --- |
-| Runs on | Bun | Cloudflare Workers and Durable Objects |
-| Data | Markdown files in `data/`, all profiles visible | One private space per visitor, opened by a private link |
-| Limits | None | Set in `cloudflare/wrangler.jsonc` |
+| Server | Bun, in `backend/` | A Worker, in `cloudflare/` |
+| Who can use it | You, on this computer; no login | Anyone with the address; each visitor gets a private space |
+| Where data lives | Markdown and JSON files in `data/` | A SQLite database per visitor, inside their own Durable Object |
+| Profiles | You see all of them | You see only your own space, through its private link |
+| Voice call | The browser talks to Deepgram directly, with a short-lived token | The browser talks to the Durable Object, which passes the call on to Deepgram |
+| Model for prompts and scoring | Claude, OpenRouter or any LangChain provider | OpenRouter, only with hosts that don't keep the data |
+| Limits | None | 30 minutes of talking per space by default; you can change it or turn it off |
 
-The sections below are about running it on your computer. For the other one, see [Deploy your own](#deploy-your-own).
+Both use the same code for the page (`frontend/`) and for the prompts, scoring rules and file formats (`shared/`), so an interview works the same way in both. Only the server differs.
+
+**Why Durable Objects?** Each visitor gets one small server with its own database. It keeps the visitor's data apart from everyone else's, holds the voice call open, and finishes the scoring even if they close the page. There are no accounts: the private link is the key to a space, so it also opens it on another device. A lost link can't be recovered.
+
+The two don't share data: what you do locally isn't sent to your Cloudflare version, or the other way around.
+
+The sections below set up the local version. For Cloudflare, see [Deploy your own](#deploy-your-own).
 
 ## Data Setup
 
