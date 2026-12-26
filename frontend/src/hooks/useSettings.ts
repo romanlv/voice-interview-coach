@@ -11,7 +11,7 @@ const parseVoices = (raw: string): VoiceMap =>
     Object.entries(JSON.parse(raw) as VoiceMap).filter(([, v]) => VOICES.some((x) => x.id === v)),
   );
 
-const readOnOff = (raw: string) => raw !== "off";
+const readOnOff = (raw: string) => raw === "on";
 const saveOnOff = (on: boolean) => (on ? "on" : "off");
 
 /** Choices for the next interview, remembered in this browser. */
@@ -31,7 +31,7 @@ export function useSettings(online: boolean) {
   );
   const [orbs, setOrbs] = usePersistentState<VoiceMap>("orbs", {}, parseVoices, JSON.stringify);
 
-  const [captions, setCaptions] = usePersistentState("captions", true, readOnOff, saveOnOff);
+  const [captions, setCaptions] = usePersistentState("captions", false, readOnOff, saveOnOff);
 
   const without = (map: VoiceMap, id: string) =>
     Object.fromEntries(Object.entries(map).filter(([key]) => key !== id));
@@ -44,7 +44,7 @@ export function useSettings(online: boolean) {
     // Online there is always a limit
     length: online ? (savedLength ?? DEFAULT_DURATION_MINUTES) : savedLength,
     setLength,
-    /** Shows what is said during a call */
+    /** Shows what is said during a call. Off at first: a real interview has none. */
     captions,
     setCaptions,
     voiceFor,

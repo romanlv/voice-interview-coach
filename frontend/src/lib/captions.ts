@@ -102,6 +102,17 @@ function question(text: string): string {
   return all.findLast((s) => /[?？]["'”’)]*$/.test(s)) ?? all.at(-1) ?? "";
 }
 
+/** The end of a text that is too long for its place: a question usually comes last */
+export function cutStart(text: string, fits: (text: string) => boolean): string {
+  if (fits(text)) return text;
+  const words = text.split(" ");
+  for (let i = 1; i < words.length; i++) {
+    const rest = `…${words.slice(i).join(" ")}`;
+    if (fits(rest)) return rest;
+  }
+  return text;
+}
+
 export const lastSentence = (text: string) => sentences(text).at(-1) ?? "";
 
 export function interviewerSaid(

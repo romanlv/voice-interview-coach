@@ -3,6 +3,7 @@ import {
   captionAt,
   captionTimes,
   captionTurn,
+  cutStart,
   interviewerSaid,
   noCaptions,
   splitCaptions,
@@ -28,6 +29,14 @@ test("breaks a long sentence so that it fits, and loses nothing", () => {
     expect(splitCaptions(text).every((p) => p.length <= 180)).toBe(true);
     expect(splitCaptions(text).join("").replaceAll(" ", "")).toBe(text.replaceAll(" ", ""));
   }
+});
+
+test("cuts the start of a question that is too long, never its end", () => {
+  const upTo = (max: number) => (text: string) => text.length <= max;
+  expect(cutStart("What did you do next?", upTo(21))).toBe("What did you do next?");
+  expect(cutStart("What did you do next?", upTo(20))).toBe("…did you do next?");
+  // One word that never fits is left to the screen
+  expect(cutStart("x".repeat(50), upTo(20))).toBe("x".repeat(50));
 });
 
 const first = "Thanks for telling me about that.";
