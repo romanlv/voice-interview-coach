@@ -1,5 +1,7 @@
 # AI Voice Interview Coach
 
+**Try it: [interview-coach.romanlv.dev](https://interview-coach.romanlv.dev)**, a free demo with 30 minutes of talking and no sign-up. It works on a phone, and has a finished example if you only want to look.
+
 A voice-based AI interview coach that conducts realistic mock interviews using your resume, gives real-time feedback, and helps you practice for the real thing. Talk to it like a real interviewer — it listens, responds, and coaches you on the spot.
 
 ## How It Works
@@ -7,7 +9,17 @@ A voice-based AI interview coach that conducts realistic mock interviews using y
 - Pick an **interviewer persona** (recruiter, hiring manager, job skills, final round, or one of your own) and optionally a **target position**
 - Before each session, an LLM agent reads your resume, profile and past sessions and writes the voice agent's prompt
 - The live interview runs on the Deepgram Voice Agent API: Flux speech-to-text, a fast LLM for replies, Aura-2 speech
-- After each session, the agent scores it and updates your profile; each transcript is saved as a markdown file, with its score and feedback next to it as `.json`
+- After each session, the agent scores it from that interviewer's point of view and updates the coach's notes; each transcript is saved as a markdown file, with its score and feedback next to it as `.json`
+
+There are two ways to run it, from the same code:
+
+| | On your computer (default) | Online |
+| --- | --- | --- |
+| Runs on | Bun | Cloudflare Workers and Durable Objects |
+| Data | Markdown files in `data/`, all profiles visible | One private space per visitor, opened by a private link |
+| Limits | None | Set in `cloudflare/wrangler.jsonc` |
+
+The sections below are about running it on your computer. For the other one, see [Deploy your own](#deploy-your-own).
 
 ## Data Setup
 
@@ -59,13 +71,14 @@ Every fact at the top is optional. `based_on` names one of the four included int
 ## Setup
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/romanlv/voice-interview-coach.git
 cd voice-interview-coach
 
 # Install dependencies
 bun install
 cd backend && bun install && cd ..
 cd frontend && bun install && cd ..
+cd cloudflare && bun install && cd ..   # for the online version and `bun run check`
 
 # Configure environment
 cp backend/.env.example backend/.env
@@ -127,21 +140,46 @@ cd backend && bun run dev
 cd frontend && bun run dev
 ```
 
-Open [http://localhost:8080](http://localhost:8080) in your browser. Grant microphone access, pick your interviewer and position, and hit Connect.
+Open [http://localhost:8080](http://localhost:8080) in your browser. Grant microphone access, pick a position and an interviewer, and choose **Interview** (scored at the end) or **Practice** (tips as you go).
 
 Both servers accept connections only from this computer, because there is no login. `HOST=0.0.0.0 bun start` opens them to your network: anyone on it can then read and change your files.
 
-`bun run check` runs lint, format check, typecheck and tests for both apps.
+`bun run check` runs lint, format check, typecheck and tests for all parts.
+
+## Deploy your own
+
+The online version is one Cloudflare Worker. Each visitor gets their own Durable Object with a SQLite database, which holds their resume, sessions and notes, and passes the voice call on to Deepgram, so your keys never reach the browser. You need a Cloudflare account, a Deepgram key and an OpenRouter key.
+
+Try it on your computer first, with both keys in `cloudflare/.dev.vars` (ignored by git):
+
+```bash
+cd cloudflare
+bun run dev   # http://localhost:8791, with Cloudflare's test keys for the bot check
+```
+
+To put it online:
+
+1. Create a [Turnstile](https://developers.cloudflare.com/turnstile/) widget for your domain. It keeps bots from creating spaces.
+2. In `cloudflare/wrangler.jsonc`, set `CONTACT` to your own address or link, and check the limits. `0` or `false` turns one off.
+3. Put `DEEPGRAM_API_KEY`, `OPENROUTER_API_KEY` and `TURNSTILE_SECRET_KEY` in a file outside the repo, and deploy. The domain must be in your Cloudflare account:
+
+```bash
+npx wrangler deploy --secrets-file ~/interview-coach.env --domain coach.example.com --var TURNSTILE_SITE_KEY:your-site-key
+```
+
+Later deployments keep the secrets, so leave out `--secrets-file`, but repeat the other options.
+
+**Costs:** you pay for every visitor. The voice call is most of it, at about $0.075 a minute in December 2026, so 30 minutes cost about $2.25; preparing and scoring an interview costs well under a cent. The limits are per space, and nothing limits the whole site, so use a prepaid Deepgram balance without auto top-up and a spending limit on the OpenRouter key. `ALLOW_NEW_SPACES: false` closes the site to new visitors.
 
 ## Stack
 
 | Layer    | Tech                                  |
 | -------- | ------------------------------------- |
-| Runtime  | Bun + TypeScript                      |
+| Runtime  | Bun + TypeScript; Cloudflare Workers online |
 | Voice    | Deepgram Voice Agent: Flux STT, Gemini Flash replies, Aura-2 TTS |
 | Prep LLM | Configurable: Claude Agent SDK, OpenRouter or any LangChain provider |
 | Frontend | Vite + React + Tailwind               |
-| Storage  | Markdown files on disk                |
+| Storage  | Markdown files on disk; SQLite in Durable Objects online |
 
 ## License
 

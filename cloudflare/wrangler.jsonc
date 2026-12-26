@@ -32,7 +32,8 @@
     "MAX_SAVED_FILES": 30,
     // For the whole life of a space; deleting its data doesn't reset them
     "MAX_VOICE_MINUTES": 30,
-    "MAX_INTERVIEW_STARTS": 10,
+    // Off: the minutes are the limit. Each start still costs one small model request.
+    "MAX_INTERVIEW_STARTS": 0,
     // Per model answer
     "MAX_OUTPUT_TOKENS": 16000,
     "LLM_MODEL": "openrouter:deepseek/deepseek-v4.1-flash-1214",

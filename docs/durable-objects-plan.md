@@ -53,7 +53,7 @@ What is stored, in which files and tables, is in [data-design.md](data-design.md
 - The model is called through OpenRouter with a plain `fetch`: one call, no tools, an output limit, and only providers that don't keep data (`data_collection: "deny"`, `zdr: true`). The profile and latest session are already in the prompt.
 
 ## Limits and keys
-- Settings in `wrangler.jsonc`, where `0` or `false` turns one off: `MAX_VOICE_MINUTES` (30 per space), `MAX_INTERVIEW_STARTS` (10), `MAX_RESUME_CHARS`, `MAX_JOB_DESCRIPTION_CHARS`, `MAX_INTERVIEWER_CHARS` (5,000), `MAX_SAVED_FILES` (30 jobs and interviewers per space), `MAX_OUTPUT_TOKENS`, `TURNSTILE_ENABLED` (bot check).
+- Settings in `wrangler.jsonc`, where `0` or `false` turns one off: `MAX_VOICE_MINUTES` (30 per space), `MAX_INTERVIEW_STARTS` (off since 2026-12-26, Roman's choice), `MAX_RESUME_CHARS`, `MAX_JOB_DESCRIPTION_CHARS`, `MAX_INTERVIEWER_CHARS` (5,000), `MAX_SAVED_FILES` (30 jobs and interviewers per space), `MAX_OUTPUT_TOKENS`, `TURNSTILE_ENABLED` (bot check).
 - `ALLOW_NEW_SPACES: false` closes a personal copy to strangers. A missing setting uses the demo default, and an invalid one is an error. Use the same rule as `openrouter.ts`: only a missing or empty value means the default.
 - **Cost:** Deepgram lists its Standard voice agent at $0.075 a minute, so a full 30 minutes is about $2.25, and $10 covers about 4 full users. Use a prepaid balance with auto top-up off, and a spending limit on the OpenRouter key.
 - Keys live only in `wrangler secret` and `.dev.vars`, which git ignores.
@@ -93,7 +93,7 @@ From [data-design.md](data-design.md). Existing files must keep working without 
 - [x] Return details instead of only names for interviewers and jobs, add archive and restore for jobs, and keep the current setup screen working
 - [x] Sessions: always save the job text in the transcript, and save the score and notes statuses
 - [x] Make an interviewer's `name` optional and add `title`
-- [ ] Editable scoring: an interviewer's own list replaces the default one, and the form can edit it. The scoring part and the screens go live together. See Grading in [data-design.md](data-design.md) and Editable scoring in [ui-redesign.md](ui-redesign.md)
+- [x] Editable scoring: an interviewer's own list replaces the default one, and the form can edit it. The scoring part and the screens go live together. See Grading in [data-design.md](data-design.md) and Editable scoring in [ui-redesign.md](ui-redesign.md)
 - [x] Remove the made-up name "Bo" from the default hiring manager. Built-in interviewers never have a name; names are only for interviewers a user adds. A test checks this
 - [x] Scoring: judge each session as its interviewer, by the "Evaluation Criteria" in the interviewer's file, with one shared scale for 1-10
 - [x] New built-in interviewers from [interview-research.md](interview-research.md), for any job and not only developers: `recruiter`, `hiring-manager` (the default), `job-skills` (was `technical`) and `final-round` (was `manager`). No aliases for the old names, but old sessions still open. Update git ignore, the Worker's imports, the example and its score, evals, tests and README.
@@ -133,14 +133,17 @@ From [data-design.md](data-design.md). Existing files must keep working without 
 ### 6. Go live (only when you say so)
 - [ ] Create separate demo keys, and choose a contact address for the privacy note
 - [ ] Search the built frontend for keys, and turn on GitHub secret scanning
-- [ ] Set up `interview-coach.romanlv.dev` as the Worker's custom domain (Roman's choice), with a Turnstile widget for that address
-- [ ] Deploy with very low limits and test a real iPhone or Android phone, including one call over 15 minutes
-- [ ] Add "Deploy your own" to `README.md`, raise the limits and share the link
+- [x] Set up `interview-coach.romanlv.dev` as the Worker's custom domain (Roman's choice), with a Turnstile widget for that address
+- [x] Deploy with very low limits (2026-12-26: 20 voice minutes and 3 interviews per space, given as options to `wrangler deploy`, not in `wrangler.jsonc`)
+- [ ] Close it to new spaces once Roman has one, and test a real iPhone or Android phone, including one call over 15 minutes
+- [x] Add "Deploy your own" and the live link to `README.md`, and raise the limits to 30 minutes with no interview limit
+- [ ] Share the link
 
 ## Later, if needed
 Reset a link (until then, a leaked link means deleting the data), zip download, delete single files, change the length during an online call, let the model look up older sessions, a site-wide daily limit, Google or GitHub sign-in.
 
 ## Risks
+- **Table changes after launch:** there are no database migrations yet. The first change to a table in `cloudflare/src/store.ts` needs a version number and upgrade steps, or existing spaces will break.
 - **Model quality:** DeepSeek sometimes overstates or invents details in scores and notes. It was tested on one fictional candidate only, so check a few real sessions too, and use `bun run compare` after changing a prompt or model.
 - **Phones:** locking the screen, switching apps or an incoming call can cut the microphone. The transcript so far is safe.
 - **Abuse:** a new space gives a new 30 minutes. The bot check slows this down and the prepaid balance caps the cost, but the demo can go offline until you top it up.
