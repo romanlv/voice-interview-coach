@@ -57,7 +57,3 @@ export async function listSessions(virtualDir: string): Promise<string[]> {
   const names = await readdir(toRealPath(virtualDir)).catch(() => []);
   return names.filter((n) => n.endsWith(".md")).toSorted(compareSessionFiles);
 }
-
-export async function writeFile(virtualPath: string, content: string): Promise<void> {
-  await Bun.write(toRealPath(virtualPath), content);
-}

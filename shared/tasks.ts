@@ -1,17 +1,21 @@
-import type { SessionSummary } from "./output.ts";
+import { extractTagged, type SessionSummary } from "./output.ts";
 import {
+  FIRST_MEETING_RULE,
   INTERVIEW_SYSTEM_PROMPT,
   PRACTICE_SYSTEM_PROMPT,
   PROFILE_UPDATE_SYSTEM_PROMPT,
   SESSION_SUMMARY_SYSTEM_PROMPT,
 } from "./prompts.ts";
 import type { AgentTask } from "./runner.ts";
-import type { PromptRequest, SessionParams } from "./session-params.ts";
+import type { Mode, PromptRequest, SessionParams } from "./session-params.ts";
+import type { SessionRecord } from "./session-record.ts";
+import { dropRepeatedJob, hasJobText } from "./transcript.ts";
 
 // Builds the three model tasks from text the server has already loaded. Each file goes in under the
 // path it has (or would have) in data/, which is how the system prompts refer to it.
 
-const PROMPT_TIMEOUT_MS = 90_000;
+// With the wait for the last notes (up to a minute), this must stay below the page's own limit
+const PROMPT_TIMEOUT_MS = 150_000;
 const SUMMARY_TIMEOUT_MS = 120_000;
 const PROFILE_UPDATE_TIMEOUT_MS = 180_000;
 
@@ -29,7 +33,31 @@ const fileSection = (path: string, text: FileText) =>
     ? `<file path="${path}" missing="true" />`
     : `<file path="${path}">\n${text.trim()}\n</file>`;
 
-/** Writes the voice agent's prompt; read the answer with extractTagged(answer, "prompt"). */
+const RECENT_SESSIONS = 10;
+
+/** Feedback from the last sessions that have some, oldest first. `records` are newest first. */
+const datedFeedback = (tag: string, records: SessionRecord[]) => {
+  const feedback = records
+    .filter((r) => r.summary)
+    .slice(0, RECENT_SESSIONS)
+    .reverse()
+    .map(({ name, interviewer, position, mode, summary }) => ({
+      date: name.slice(0, "YYYY-MM-DD".length),
+      interviewer,
+      position,
+      mode,
+      ...summary,
+    }));
+  return `<${tag}>\n${feedback.map((f) => JSON.stringify(f)).join("\n") || "(none yet)"}\n</${tag}>`;
+};
+
+/** Reads the answer to promptTask. */
+export function readPrompt(answer: string, mode: Mode): string {
+  const prompt = extractTagged(answer, "prompt");
+  return mode === "interview" ? `${prompt}\n\n${FIRST_MEETING_RULE}` : prompt;
+}
+
+/** Writes the voice agent's prompt; read the answer with readPrompt. */
 export function promptTask(
   params: PromptRequest,
   files: {
@@ -39,23 +67,39 @@ export function promptTask(
     persona: FileText;
     /** The saved position; unused when the request has a pasted description */
     position: FileText;
-    /** File names of past sessions, oldest first */
-    sessions: string[];
-    latestSession: FileText;
+    /** Past sessions, newest first */
+    sessions: SessionRecord[];
   },
 ): AgentTask {
   const { candidate, interviewer, position, positionDescription, mode, durationMinutes } = params;
   const sessionsDir = sessionsPath(candidate);
-  const latest = files.sessions[files.sessions.length - 1];
+  const sessions = files.sessions.filter((s) => s.scoreStatus !== "too_short");
+  const [latest] = sessions;
+  // Remarks about one interviewer or job stay out of the profile, but matter when it is the same one
+  const related = sessions.filter(
+    (s) => s.interviewer === interviewer || (position && s.position === position),
+  );
+  // A session for the same job has a copy of its text
+  const job = positionDescription || files.position;
   const context = [
     fileSection(profilePath(candidate), files.profile),
     fileSection(resumePath(candidate), files.resume),
     fileSection(interviewerPath(interviewer), files.persona),
     position && !positionDescription && fileSection(positionPath(position), files.position),
-    latest && fileSection(`${sessionsDir}/${latest}`, files.latestSession),
+    latest &&
+      fileSection(
+        `${sessionsDir}/${latest.name}.md`,
+        job ? dropRepeatedJob(latest.transcript, job) : latest.transcript,
+      ),
+    related.some((s) => s.summary) && datedFeedback("earlier-feedback", related),
     positionDescription &&
       `<position-description>\n${positionDescription}\n</position-description>`,
-    `<sessions dir="${sessionsDir}">\n${files.sessions.join("\n") || "(none yet)"}\n</sessions>`,
+    `<sessions dir="${sessionsDir}">\n${
+      sessions
+        .map((s) => `${s.name}.md`)
+        .reverse()
+        .join("\n") || "(none yet)"
+    }\n</sessions>`,
   ].filter(Boolean);
 
   const durationLine = durationMinutes
@@ -83,10 +127,14 @@ ${context.join("\n\n")}
   };
 }
 
-const sessionDetails = (params: SessionParams, sessionPath: string) => `<session-details>
+const sessionDetails = (
+  params: SessionParams,
+  sessionPath: string,
+  session: FileText,
+) => `<session-details>
 Candidate: ${params.candidate}
 Interviewer: ${params.interviewer}
-Position: ${params.positionDescription ? "(see session-position in the session file)" : params.position || "(none specified)"}
+Position: ${session && hasJobText(session) ? "(see session-position in the session file)" : params.position || "(none specified)"}
 Mode: ${params.mode}
 Session file: ${sessionPath}
 </session-details>`;
@@ -108,7 +156,7 @@ export function summaryTask(
     systemPrompt: SESSION_SUMMARY_SYSTEM_PROMPT,
     message: `Summarize the session that just ended.
 
-${sessionDetails(params, sessionPath)}
+${sessionDetails(params, sessionPath, files.session)}
 
 <context>
 ${context.join("\n\n")}
@@ -128,10 +176,17 @@ export function profileTask(
   params: SessionParams,
   sessionPath: string,
   summary: SessionSummary,
-  files: { profile: FileText; resume: FileText; session: FileText },
+  files: {
+    profile: FileText;
+    resume: FileText;
+    session: FileText;
+    /** Sessions before this one, newest first */
+    earlierSessions: SessionRecord[];
+  },
 ): AgentTask {
   const { candidate } = params;
   const context = [
+    datedFeedback("recent-feedback", files.earlierSessions),
     fileSection(profilePath(candidate), files.profile),
     fileSection(resumePath(candidate), files.resume),
     fileSection(sessionPath, files.session),
@@ -140,7 +195,7 @@ export function profileTask(
     systemPrompt: PROFILE_UPDATE_SYSTEM_PROMPT,
     message: `Update the candidate's profile with the session that just ended.
 
-${sessionDetails(params, sessionPath)}
+${sessionDetails(params, sessionPath, files.session)}
 
 <session-summary>
 ${JSON.stringify(summary, null, 2)}

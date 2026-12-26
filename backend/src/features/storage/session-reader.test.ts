@@ -7,6 +7,7 @@ import { listSessionItems, readSession } from "./session-reader.ts";
 
 const candidate = "__sr_test__";
 const dir = resolve(CANDIDATES_DIR, candidate, "sessions");
+// An interviewer that no longer exists, as in sessions from before a rename
 const header =
   "---\ninterviewer: technical\ndate: 2026-01-02T09:00:00.000Z\n---\n\nInterviewer:\nHi\n";
 const summary = { score: 7, strengths: ["Clear"], needsWork: [], nextSteps: [], summary: "Good" };
@@ -48,13 +49,15 @@ test("reads one session with its feedback", async () => {
   expect(await readSession(candidate, "2026-01-09-0900")).toBeNull();
 });
 
-test("the bundled example is complete, and its notes agree with its score", async () => {
+test("the bundled example is complete, and its notes have no history", async () => {
   const { resume, profile, sessions } = await readExample();
   expect(resume).toContain("Alex Rivera");
   expect(sessions).toHaveLength(1);
   const [session] = sessions;
-  expect(session?.interviewer).toBe("technical");
+  expect(session?.interviewer).toBe("job-skills");
   expect(session?.date).not.toBeNull();
   expect(session?.score).toBeGreaterThan(0);
-  expect(profile).toContain(`${session?.score}/10`);
+  expect(profile).toContain("## Recommended Next Focus");
+  // Scores and dates belong to the sessions
+  expect(profile).not.toMatch(/\/10|\|/);
 });

@@ -1,3 +1,4 @@
+import { jobText, personaText } from "../../../../shared/documents.ts";
 import {
   extractTagged,
   parseJSON,
@@ -11,19 +12,35 @@ import {
   profilePath,
   profileTask,
   promptTask,
+  readPrompt,
   resumePath,
-  sessionsPath,
   summaryTask,
 } from "../../../../shared/tasks.ts";
 import { getRunner } from "./runners/index.ts";
-import { listSessions, readDataFile, toVirtualPath, writeFile } from "./virtual-fs.ts";
+import { readSessions } from "../storage/session-reader.ts";
+import { saveProfile } from "../storage/user-files.ts";
+import { readDataFile, toVirtualPath } from "./virtual-fs.ts";
 
 // How long a new session waits for a pending profile update before using the current profile
 const PROFILE_WAIT_MS = 60_000;
 
 // Pending profile.md rewrites per candidate, chained so each one sees the previous result.
 // Entries never reject — failures are logged where the chain is built.
-const profileQueue = new Map<string, Promise<void>>();
+const profileQueue = new Map<string, Promise<boolean>>();
+
+// What the model sees of a file, without the facts only the app needs
+
+async function readPersona(interviewer: string): Promise<string | null> {
+  const content = await readDataFile(interviewerPath(interviewer));
+  if (content === null) return null;
+  return personaText({ id: interviewer, content }, (id) => readDataFile(interviewerPath(id)));
+}
+
+/** A saved position's text as the model sees it, or null if missing. */
+export async function readJob(position: string): Promise<string | null> {
+  const content = await readDataFile(positionPath(position));
+  return content === null ? null : jobText(content);
+}
 
 // --- Pre-session: generate the voice agent's prompt ---
 
@@ -35,24 +52,15 @@ export async function generatePrompt(params: PromptRequest, signal?: AbortSignal
   if (pending) await Promise.race([pending, Bun.sleep(PROFILE_WAIT_MS)]);
 
   // Pre-load the files every run needs so the agent skips those tool round-trips
-  const sessions = await listSessions(sessionsPath(candidate));
-  const latest = sessions.at(-1);
-  const [profile, resume, persona, positionText, latestSession] = await Promise.all([
+  const [profile, resume, persona, positionText, sessions] = await Promise.all([
     readDataFile(profilePath(candidate)),
     readDataFile(resumePath(candidate)),
-    readDataFile(interviewerPath(interviewer)),
-    position && !positionDescription ? readDataFile(positionPath(position)) : null,
-    latest ? readDataFile(`${sessionsPath(candidate)}/${latest}`) : null,
+    readPersona(interviewer),
+    position && !positionDescription ? readJob(position) : null,
+    readSessions(candidate),
   ]);
-  const task = promptTask(params, {
-    profile,
-    resume,
-    persona,
-    position: positionText,
-    sessions,
-    latestSession,
-  });
-  return extractTagged(await getRunner()({ ...task, signal }), "prompt");
+  const task = promptTask(params, { profile, resume, persona, position: positionText, sessions });
+  return readPrompt(await getRunner()({ ...task, signal }), params.mode);
 }
 
 // --- Post-session: summary for the user now, profile update in the background ---
@@ -68,48 +76,79 @@ export async function profileUpdatesSettled(candidate: string): Promise<void> {
  * Summarizes the session and queues the profile update that folds it in. Neither takes an abort
  * signal: the profile update needs the summary, so both finish even if the client leaves.
  */
-export function analyzeSession(params: AnalysisParams): Promise<SessionSummary> {
-  const { candidate } = params;
+export function analyzeSession(params: AnalysisParams): {
+  summary: Promise<SessionSummary>;
+  /** Whether the profile was updated; never rejects */
+  profileUpdated: Promise<boolean>;
+} {
   const summary = summarizeSession(params);
 
-  // Queue the profile rewrite synchronously so a prompt request arriving mid-summary already waits
-  // for it
+  // Queued synchronously, so a prompt request arriving mid-summary already waits for it
+  return { summary, profileUpdated: queueProfileUpdate(params, summary) };
+}
+
+/** Folds a session into the profile once its summary is there; false if that failed. Never rejects. */
+export function queueProfileUpdate(
+  params: AnalysisParams,
+  summary: Promise<SessionSummary>,
+): Promise<boolean> {
+  const { candidate } = params;
   const update = (profileQueue.get(candidate) ?? Promise.resolve())
     .then(() => summary)
     .then((s) => updateProfile(params, s))
-    .catch((err) => console.error(`Profile update skipped for ${candidate}:`, err));
+    .then(() => true)
+    .catch((err) => {
+      console.error(`Profile update skipped for ${candidate}:`, err);
+      return false;
+    });
   profileQueue.set(candidate, update);
   void update.finally(() => {
     if (profileQueue.get(candidate) === update) profileQueue.delete(candidate);
   });
 
-  return summary;
+  return update;
 }
 
-async function summarizeSession(params: AnalysisParams): Promise<SessionSummary> {
+/** The feedback alone, without updating the profile. */
+export async function summarizeSession(params: AnalysisParams): Promise<SessionSummary> {
   const { candidate, interviewer } = params;
   const sessionPath = toVirtualPath(params.sessionFile);
   const [session, profile, resume, persona] = await Promise.all([
     readDataFile(sessionPath),
     readDataFile(profilePath(candidate)),
     readDataFile(resumePath(candidate)),
-    readDataFile(interviewerPath(interviewer)),
+    readPersona(interviewer),
   ]);
   const task = summaryTask(params, sessionPath, { session, profile, resume, persona });
-  return toSessionSummary(parseJSON(await getRunner()(task)));
+  const answer = await getRunner()(task);
+  try {
+    return toSessionSummary(parseJSON(answer));
+  } catch (err) {
+    // Models occasionally write broken JSON; a second try usually works
+    console.warn(`Asking for the feedback again: ${(err as Error).message}`);
+    return toSessionSummary(parseJSON(await getRunner()(task)));
+  }
 }
 
 async function updateProfile(params: AnalysisParams, summary: SessionSummary): Promise<void> {
   const { candidate } = params;
   const sessionPath = toVirtualPath(params.sessionFile);
   // Read inside the queue so a chained update sees the previous one's result
-  const [profile, resume, session] = await Promise.all([
+  const [profile, resume, session, sessions] = await Promise.all([
     readDataFile(profilePath(candidate)),
     readDataFile(resumePath(candidate)),
     readDataFile(sessionPath),
+    readSessions(candidate),
   ]);
-  const task = profileTask(params, sessionPath, summary, { profile, resume, session });
+  // Newest first; a session that ended later has its own update after this one
+  const current = sessions.findIndex((s) => sessionPath.endsWith(`/${s.name}.md`));
+  const task = profileTask(params, sessionPath, summary, {
+    profile,
+    resume,
+    session,
+    earlierSessions: sessions.slice(current + 1),
+  });
   // Strict: a truncated or untagged reply must never replace the profile
   const updated = extractTagged(await getRunner()(task), "profile", { strict: true });
-  await writeFile(profilePath(candidate), `${updated}\n`);
+  await saveProfile(candidate, `${updated}\n`);
 }

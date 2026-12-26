@@ -1,0 +1,15 @@
+{
+  "scoreStatus": "done",
+  "notesStatus": "done",
+  "score": 6,
+  "strengths": [
+    "Technical depth: you explained the streaming design clearly, with freshness going from 24 hours to 2 minutes."
+  ],
+  "needsWork": [
+    "Reliability: you struggled with consumer lag, rebalances and poison messages."
+  ],
+  "nextSteps": [
+    "Practice failure modes: lag, rebalances, poison messages, replay."
+  ],
+  "summary": "You described the happy path well and struggled when things failed."
+}

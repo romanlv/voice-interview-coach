@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatTranscript, sessionName } from "./transcript.ts";
+import { dropRepeatedJob, formatTranscript, sessionName } from "./transcript.ts";
 
 const startedAt = Date.UTC(2026, 0, 2, 23, 5);
 const session = {
@@ -55,6 +55,21 @@ test("puts a pasted position description ahead of the transcript", () => {
   expect(text).toContain(
     "---\n\n<session-position>\nStaff Engineer\n</session-position>\n\nInterviewer:\nHello!",
   );
+});
+
+test("saves the text of a saved position too, but a pasted one replaces it", () => {
+  const times = { startedAt, endedAt: startedAt, savedJob: "Saved text" };
+  const saved = formatTranscript({ ...session, position: "staff" }, times);
+  expect(saved).toContain("position: staff\n");
+  expect(saved).toContain("<session-position>\nSaved text\n</session-position>");
+  const pasted = formatTranscript(
+    { ...session, position: "staff", positionDescription: "Pasted" },
+    times,
+  );
+  expect(pasted).not.toMatch(/position: staff|Saved text/);
+
+  expect(dropRepeatedJob(saved, "Saved text\n")).not.toContain("Saved text");
+  expect(dropRepeatedJob(saved, "Another job")).toBe(saved);
 });
 
 test("a line break in a name can't add a frontmatter key", () => {

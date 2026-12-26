@@ -1,6 +1,5 @@
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { type SessionSummary, toSessionSummary } from "../../../../shared/output.ts";
 import {
   isSessionName,
   type SessionListItem,
@@ -8,27 +7,17 @@ import {
   toListItem,
   toSessionRecord,
 } from "../../../../shared/session-record.ts";
+import { readFeedback } from "./feedback.ts";
 import { CANDIDATES_DIR } from "./paths.ts";
 import { compareSessionFiles } from "./session-writer.ts";
 
-/** Null when there is no feedback file, or it can't be used */
-async function readSummary(path: string): Promise<SessionSummary | null> {
-  try {
-    return toSessionSummary(await Bun.file(path).json());
-  } catch {
-    return null;
-  }
-}
-
 /** One session from a folder of transcripts, or null if missing. `name` must be a session name. */
 export async function readSessionIn(dir: string, name: string): Promise<SessionRecord | null> {
-  const file = Bun.file(resolve(dir, `${name}.md`));
+  const path = resolve(dir, `${name}.md`);
+  const file = Bun.file(path);
   if (!(await file.exists())) return null;
-  const [transcript, summary] = await Promise.all([
-    file.text(),
-    readSummary(resolve(dir, `${name}.json`)),
-  ]);
-  return toSessionRecord(name, transcript, summary);
+  const [transcript, feedback] = await Promise.all([file.text(), readFeedback(path)]);
+  return toSessionRecord(name, transcript, feedback);
 }
 
 /** Every session in a folder, newest first. Other files, such as the user's own notes, are left out. */
@@ -50,8 +39,14 @@ export async function readSessionsIn(dir: string): Promise<SessionRecord[]> {
 // The candidate and session names are validated by the caller, so these can't leave data/
 const sessionsDir = (candidate: string) => resolve(CANDIDATES_DIR, candidate, "sessions");
 
+export const sessionPath = (candidate: string, name: string) =>
+  resolve(sessionsDir(candidate), `${name}.md`);
+
 export const readSession = (candidate: string, name: string) =>
   readSessionIn(sessionsDir(candidate), name);
 
+/** Newest first */
+export const readSessions = (candidate: string) => readSessionsIn(sessionsDir(candidate));
+
 export const listSessionItems = async (candidate: string): Promise<SessionListItem[]> =>
-  (await readSessionsIn(sessionsDir(candidate))).map(toListItem);
+  (await readSessions(candidate)).map(toListItem);

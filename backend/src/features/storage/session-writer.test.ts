@@ -3,7 +3,8 @@ import { rm } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { CANDIDATES_DIR } from "./paths.ts";
 import { listSessions } from "../llm/virtual-fs.ts";
-import { compareSessionFiles, saveSession, saveSummary } from "./session-writer.ts";
+import { readFeedback, runningSessions, saveFeedback } from "./feedback.ts";
+import { compareSessionFiles, saveSession } from "./session-writer.ts";
 
 afterAll(() => rm(resolve(CANDIDATES_DIR, "__sw_test__"), { recursive: true, force: true }));
 
@@ -41,8 +42,14 @@ test("a same-minute session gets a -N suffix that sorts after the original", asy
 test("feedback is saved next to its transcript and isn't listed as a session", async () => {
   const path = await saveSession({ ...request, startTime: new Date(2026, 0, 4, 9, 0).getTime() });
   const summary = { score: 7, strengths: ["Clear"], needsWork: [], nextSteps: [], summary: "Good" };
-  await saveSummary(path, summary);
-  expect(await Bun.file(path.replace(/\.md$/, ".json")).json()).toEqual(summary);
+  const feedback = { scoreStatus: "done", notesStatus: "updating", summary } as const;
+  runningSessions.add(path);
+  await saveFeedback(path, feedback);
+  expect(await Bun.file(path.replace(/\.md$/, ".json")).json()).toMatchObject(summary);
+  expect(await readFeedback(path)).toEqual(feedback);
+  // As after a restart
+  runningSessions.delete(path);
+  expect(await readFeedback(path)).toEqual({ ...feedback, notesStatus: "failed" });
   const listed = await listSessions("/candidates/__sw_test__/sessions");
   expect(listed).toContain("2026-01-04-0900.md");
   expect(listed.filter((name) => name.endsWith(".json"))).toEqual([]);

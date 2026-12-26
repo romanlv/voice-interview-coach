@@ -5,16 +5,21 @@ import {
   listInterviewers,
   listPositions,
 } from "./features/storage/catalog.ts";
-import { saveSession, saveSummary } from "./features/storage/session-writer.ts";
+import { saveSession } from "./features/storage/session-writer.ts";
 import { isSlug, parsePromptRequest, parseSessionEndRequest } from "../../shared/session-params.ts";
 import { isSessionName } from "../../shared/session-record.ts";
+import { retrySession, scoreSession } from "./features/session/score-session.ts";
 import { describeTokenError } from "./features/session/token-error.ts";
-import { generatePrompt, analyzeSession } from "./features/llm/agent.ts";
-import { parseFileContent, parseFilePath } from "../../shared/file-params.ts";
+import { generatePrompt, readJob } from "./features/llm/agent.ts";
+import {
+  parseFileContent,
+  parseFilePath,
+  parseStatus,
+  readOnlyReason,
+} from "../../shared/file-params.ts";
 import { EXAMPLE_NAME, readExample, readExampleResume } from "./features/storage/example.ts";
 import { listSessionItems, readSession } from "./features/storage/session-reader.ts";
-import { readUserFile, writeUserFile } from "./features/storage/user-files.ts";
-import type { SessionSummary } from "../../shared/output.ts";
+import { readUserFile, setFileStatus, writeUserFile } from "./features/storage/user-files.ts";
 import { GREETING } from "../../shared/prompts.ts";
 import { parseModelConfig } from "./features/llm/runners/config.ts";
 import { getRunner } from "./features/llm/runners/index.ts";
@@ -38,11 +43,14 @@ try {
 
 const deepgram = new DeepgramClient({ apiKey: DEEPGRAM_API_KEY });
 
+// Deepgram's maximum. It checks the token again when the voice changes during a call.
+const TOKEN_SECONDS = 3600;
+
 const badRequest = (error: string) => Response.json({ error }, { status: 400 });
 const notFound = (error: string) => Response.json({ error }, { status: 404 });
 const INVALID_REQUEST = "Invalid or unknown candidate, interviewer, position or mode";
 
-const listRoute = (name: string, list: () => Promise<string[]>) => ({
+const listRoute = (name: string, list: () => Promise<unknown[]>) => ({
   GET: async () => {
     try {
       return Response.json(await list());
@@ -71,15 +79,17 @@ async function readFileRoute(req: Request): Promise<Response> {
   }
 }
 
+// Other websites can't send this type without a CORS preflight, which we never approve
+const isJson = (req: Request) =>
+  Boolean(req.headers.get("content-type")?.startsWith("application/json"));
+
 /** POST creates and refuses to replace; PUT replaces. */
 const saveFileRoute = (overwrite: boolean) => async (req: Request) => {
   const file = parseFileUrl(req);
   if (!file) return badRequest(INVALID_FILE);
-  if (file.kind === "profile") return badRequest("The coach's notes can't be edited");
-  // Other websites can't send this type without a CORS preflight, which we never approve
-  if (!req.headers.get("content-type")?.startsWith("application/json")) {
-    return badRequest("Expected JSON");
-  }
+  const readOnly = readOnlyReason(file);
+  if (readOnly || file.kind === "profile") return badRequest(readOnly ?? INVALID_FILE);
+  if (!isJson(req)) return badRequest("Expected JSON");
   const parsed = parseFileContent(await req.json().catch(() => null));
   if ("error" in parsed) return badRequest(parsed.error);
   try {
@@ -90,6 +100,23 @@ const saveFileRoute = (overwrite: boolean) => async (req: Request) => {
     return Response.json({ error: "Couldn't write the file" }, { status: 500 });
   }
 };
+
+/** Archives or restores a position or an interviewer. */
+async function statusRoute(req: Request, dir: "positions" | "interviewers", id: string) {
+  const file = parseFilePath(`${dir}/${encodeURIComponent(id)}.md`);
+  if (file?.kind !== "position" && file?.kind !== "interviewer") return badRequest(INVALID_FILE);
+  const readOnly = readOnlyReason(file);
+  if (readOnly) return badRequest(readOnly);
+  if (!isJson(req)) return badRequest("Expected JSON");
+  const status = parseStatus(await req.json().catch(() => null));
+  if (!status) return badRequest("The status must be active or archived");
+  try {
+    return (await setFileStatus(file, status)) ? Response.json({}) : notFound("File not found");
+  } catch (err) {
+    console.error("Status change error:", err);
+    return Response.json({ error: "Couldn't write the file" }, { status: 500 });
+  }
+}
 
 /** What the candidate has: which files exist, and past sessions, newest first. */
 async function candidateRoute(candidate: string): Promise<Response> {
@@ -119,6 +146,22 @@ async function sessionRoute(candidate: string, name: string): Promise<Response> 
   }
 }
 
+/** The same address as online. The work goes on in the background; the session shows its status. */
+async function retryRoute(req: Request, candidate: string, name: string): Promise<Response> {
+  if (!isSlug(candidate) || !isSessionName(name)) return badRequest("Invalid session");
+  // There is no body, but asking for the type keeps other websites out
+  if (!isJson(req)) return badRequest("Expected JSON");
+  try {
+    const result = await retrySession(candidate, name);
+    if (result === "started") return Response.json({});
+    if (result === "missing") return notFound("Session not found");
+    return Response.json({ error: "This can't be tried again" }, { status: 409 });
+  } catch (err) {
+    console.error("Retry error:", err);
+    return Response.json({ error: "Couldn't try again" }, { status: 500 });
+  }
+}
+
 // Only this computer by default: there is no login
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT) || 8082;
@@ -132,8 +175,11 @@ Bun.serve({
     "/api/deepgram-token": {
       GET: async () => {
         try {
-          const tokenData = await deepgram.auth.v1.tokens.grant();
-          return Response.json({ access_token: tokenData.access_token });
+          const tokenData = await deepgram.auth.v1.tokens.grant({
+            ttl_seconds: TOKEN_SECONDS,
+          });
+          const { access_token, expires_in = TOKEN_SECONDS } = tokenData;
+          return Response.json({ access_token, expires_in });
         } catch (err) {
           console.error("Token generation error:", err);
           return Response.json({ error: describeTokenError(err) }, { status: 500 });
@@ -149,8 +195,15 @@ Bun.serve({
     "/api/candidates/:candidate/sessions/:name": {
       GET: (req) => sessionRoute(req.params.candidate, req.params.name),
     },
+    "/api/candidates/:candidate/sessions/:name/retry": {
+      POST: (req) => retryRoute(req, req.params.candidate, req.params.name),
+    },
     "/api/interviewers": listRoute("interviewers", listInterviewers),
+    "/api/interviewers/:id": {
+      PATCH: (req) => statusRoute(req, "interviewers", req.params.id),
+    },
     "/api/positions": listRoute("positions", listPositions),
+    "/api/positions/:id": { PATCH: (req) => statusRoute(req, "positions", req.params.id) },
 
     "/api/files/*": {
       GET: readFileRoute,
@@ -172,21 +225,11 @@ Bun.serve({
           const request = parseSessionEndRequest(await req.json());
           if (!request || !(await catalogHas(request))) return badRequest(INVALID_REQUEST);
 
-          const sessionFile = await saveSession(request);
-
-          // Transcript is saved at this point — an analysis failure shouldn't fail the request
-          let summary: SessionSummary;
-          try {
-            summary = await analyzeSession({ ...request, sessionFile });
-          } catch (err) {
-            console.error(`Session analysis failed (transcript saved to ${sessionFile}):`, err);
-            return Response.json(null);
-          }
-          // The user still sees the feedback if only saving it fails
-          await saveSummary(sessionFile, summary).catch((err) =>
-            console.error(`Couldn't save the feedback for ${sessionFile}:`, err),
-          );
-          return Response.json(summary);
+          const { position, positionDescription } = request;
+          const savedJob = position && !positionDescription ? await readJob(position) : null;
+          const sessionFile = await saveSession(request, savedJob);
+          // The transcript is saved now, so a failed analysis doesn't fail the request
+          return Response.json(await scoreSession(request, sessionFile));
         } catch (err) {
           console.error("Session end error:", err);
           return Response.json({ error: "Failed to process session end" }, { status: 500 });

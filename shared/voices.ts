@@ -27,3 +27,8 @@ export const MASCULINE_VOICES = [
   { value: "orpheus", label: "Orpheus - Professional, Confident" },
   { value: "zeus", label: "Zeus - Deep, Trustworthy" },
 ];
+
+const VOICES = [...FEMININE_VOICES, ...MASCULINE_VOICES].map((v) => v.value);
+
+/** The voice of that name, or null: names can come from a file or a request */
+export const findVoice = (name: unknown): string | null => VOICES.find((v) => v === name) ?? null;

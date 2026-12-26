@@ -1,4 +1,16 @@
 node_modules
 /data/candidates/*
 /data/positions/*
+# Your own interviewers may describe real people; only the generic ones are shared
+/data/interviewers/*
+!/data/interviewers/recruiter.md
+!/data/interviewers/hiring-manager.md
+!/data/interviewers/job-skills.md
+!/data/interviewers/final-round.md
 .vibebox
+.dev.vars*
+# Every file with keys, in any folder; only the example is shared
+.env
+.env.*
+!.env.example
+.wrangler
