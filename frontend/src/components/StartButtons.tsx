@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { useApp } from "../hooks/useApp";
 import { Button } from "./ui/button";
@@ -13,6 +14,7 @@ export function StartButtons({
   position,
   disabled,
   again,
+  lengthField,
   className,
 }: {
   interviewer: string | undefined;
@@ -20,9 +22,24 @@ export function StartButtons({
   disabled?: boolean;
   /** After a session with the same interviewer */
   again?: boolean;
+  /** No call starts while the length typed here isn't allowed */
+  lengthField?: RefObject<HTMLInputElement | null>;
   className?: string;
 }) {
   const { start } = useApp();
+  const wrongLength = () => {
+    const field = lengthField?.current;
+    return field?.getAttribute("aria-invalid") === "true" ? field : null;
+  };
+
+  function press(mode: (typeof MODES)[number]["id"]) {
+    const field = wrongLength();
+    if (field) {
+      field.focus();
+      field.scrollIntoView({ block: "center" });
+    } else if (interviewer) start({ interviewer, position, mode });
+  }
+
   return (
     <div className={cn("grid grid-cols-2 gap-2.5", className)}>
       {MODES.map((m) => (
@@ -30,7 +47,9 @@ export function StartButtons({
           key={m.id}
           variant={m.id === "interview" ? "default" : "outline"}
           disabled={!interviewer || disabled}
-          onClick={() => interviewer && start({ interviewer, position, mode: m.id })}
+          // The field closes when it loses the focus
+          onMouseDown={(e) => wrongLength() && e.preventDefault()}
+          onClick={() => press(m.id)}
           className={cn(
             "min-h-15 flex-col gap-0 px-1 py-2 leading-snug whitespace-normal",
             m.id === "practice" && "border-foreground",

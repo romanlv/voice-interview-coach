@@ -1,10 +1,18 @@
 import { Check, ChevronDown, Volume2 } from "lucide-react";
 import { Popover } from "radix-ui";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
 import { lengthLabel } from "../lib/format";
-import { parseMinutes } from "../lib/length";
+import { isWrongLength, parseMinutes } from "../lib/length";
 import { VOICE_GROUPS, VOICES, voiceName } from "../lib/voices";
 import { Ring } from "./OrbArt";
 
@@ -19,27 +27,29 @@ export function LengthButtons({
   value,
   lengths,
   max,
+  field,
   onChange,
 }: {
   value: number | null;
   /** Null is no limit */
   lengths: (number | null)[];
-  /** The most minutes to type */
+  /** The most minutes to choose or type */
   max: number;
+  /** The custom field while it is open, for the start buttons */
+  field: RefObject<HTMLInputElement | null>;
   onChange: (minutes: number | null) => void;
 }) {
   const errorId = useId();
   // What is being typed, and the length from before; null when the field is closed
   const [typing, setTyping] = useState<{ text: string; before: number | null } | null>(null);
-  const field = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const open = typing !== null;
   useLayoutEffect(() => {
     if (open) field.current?.select();
-  }, [open]);
+  }, [open, field]);
 
   const custom = !lengths.includes(value);
-  const wrong = typing !== null && typing.text.trim() !== "" && !parseMinutes(typing.text, max);
+  const wrong = typing !== null && isWrongLength(typing.text, max);
   const box = "min-h-12 p-1 text-center font-semibold";
 
   function type(text: string) {
@@ -61,8 +71,13 @@ export function LengthButtons({
             key={String(l)}
             type="button"
             aria-pressed={!open && l === value}
+            disabled={l !== null && l > max}
             onClick={() => onChange(l)}
-            className={cn(cardClass(!open && l === value), box)}
+            className={cn(
+              cardClass(!open && l === value),
+              box,
+              "disabled:pointer-events-none disabled:opacity-50",
+            )}
           >
             {lengthLabel(l)}
           </button>

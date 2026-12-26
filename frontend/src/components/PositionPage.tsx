@@ -1,11 +1,11 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { type PositionItem, setStatus } from "../features/api/library.ts";
 import { useAllowance } from "../hooks/useAllowance";
 import { useApp } from "../hooks/useApp";
 import { useTip } from "../hooks/useTip";
-import { maxMinutes } from "../lib/length";
+import { cutLength, maxMinutes } from "../lib/length";
 import {
   hasPracticed,
   interviewersFor,
@@ -73,6 +73,7 @@ function Setup({ position, initial }: { position: PositionItem | null; initial?:
   const id = position?.id ?? null;
   const [chosen, setChosen] = useState(initial ?? null);
   const [error, setError] = useState<string | null>(null);
+  const lengthField = useRef<HTMLInputElement>(null);
 
   const sessions = library.sessions.filter((s) => s.position === id);
   const tip = useTip(sessions);
@@ -100,14 +101,20 @@ function Setup({ position, initial }: { position: PositionItem | null; initial?:
   }
 
   const start = (
-    <StartButtons interviewer={interviewer?.id} position={id} disabled={left?.usedUp} />
+    <StartButtons
+      interviewer={interviewer?.id}
+      position={id}
+      disabled={left?.usedUp}
+      lengthField={lengthField}
+    />
   );
   const choices = interviewer && (
     <>
       <LengthButtons
-        value={settings.length}
+        value={cutLength(settings.length, left?.minutes ?? null)}
         lengths={settings.lengths}
         max={maxMinutes(left?.minutes ?? null)}
+        field={lengthField}
         onChange={settings.setLength}
       />
       <div className="grid grid-cols-2 gap-2">

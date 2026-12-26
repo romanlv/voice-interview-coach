@@ -117,7 +117,7 @@ The same screens run in two modes. Design the online one first, then show what d
 - The app is for any job, so no wording may assume a technical one.
 - An old session can name an interviewer that no longer exists. Show the name as plain text.
 - Mode: **Interview** (realistic, no feedback during the call) or **Practice** (coaching after each answer).
-- Length: 5, 10, 15 (default) or 30 minutes, or Custom, which turns into a field for a whole number from 1 to 120. Local also has no limit. Online also has 20 minutes, and a typed number can't be more than the minutes left.
+- Length: 5, 10, 15 (default) or 30 minutes, or Custom, which turns into a field for a whole number from 1 to 120. Local also has no limit. Online also has 20 minutes, and no length can be more than the minutes left: longer buttons are off, and a longer remembered length shows as the minutes left. While the typed number isn't allowed, no call starts: the field stays open with its message.
 - Voice: 21 voices in two groups. Today it's one long list. Each has a name and two words, such as "Thalia: clear, confident".
 - Choices are remembered, so a returning person only has to press Start.
 - Links: My files, my link (online), delete my data (online).

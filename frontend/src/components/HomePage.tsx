@@ -6,6 +6,7 @@ import { useAllowance } from "../hooks/useAllowance";
 import { useApp } from "../hooks/useApp";
 import { useTip } from "../hooks/useTip";
 import { lengthLabel } from "../lib/format";
+import { cutLength } from "../lib/length";
 import {
   interviewersFor,
   latestScore,
@@ -293,7 +294,7 @@ function UpNext() {
             {shortName(interviewer)}
           </span>
           <span className="block text-[15px] text-muted-foreground">
-            {lengthLabel(settings.length)}
+            {lengthLabel(cutLength(settings.length, left?.minutes ?? null))}
           </span>
         </span>
         <a
