@@ -27,7 +27,7 @@ type View =
   /** visit: a new number makes the app start afresh */
   | { at: "space"; name: string; visit: number };
 
-/** Remembered choices that belong to the deleted or replaced data; the appearance stays */
+/** Remembered choices that belong to the deleted or replaced data; the appearance and captions stay */
 function forgetChoices() {
   try {
     for (const key of ["candidate", "mode", "durationMinutes", "voices", "orbs"]) {

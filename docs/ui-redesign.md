@@ -15,7 +15,7 @@ Roman approved variant A ("Modeled on Airbnb"). The local version and the online
 - **A session** shows its score and title, then Feedback or Transcript as a switch on the page, and "Interview again" and "Practice again".
 - **Menus** are a small list under their button on a computer and open from the bottom on a phone.
 - **Files** lists the resume, every job description and every interviewer, one tap from each.
-- **The menu under your name** has what isn't a file: profiles, appearance and, online, the private link and privacy. It is in the header on a computer and at the top of each tab on a phone.
+- **The menu under your name** has what isn't a file: profiles, appearance, captions in calls and, online, the private link and privacy. It is in the header on a computer and at the top of each tab on a phone.
 - **Editing and adding happen on a page with nothing else on it, not in a dialog.** A resume, job description or interviewer turns into editable text in the same place. Adding a position, interviewer or profile has a page of its own, and Back returns to where it was opened. Leaving with unsaved text keeps it until the app is closed; Cancel asks before discarding it.
 - **The interviewer decides the questions and the score.** See "Editable scoring" below.
 - **Too short to score:** such a session keeps its transcript, but has no score and doesn't count as having tried that interviewer.
@@ -132,7 +132,8 @@ The same screens run in two modes. Design the online one first, then show what d
 - Transcript: hidden by default and easy to open, also on a phone. Show app events such as a silence nudge as quiet notes, not raw codes like `[silence-nudge]`.
 - Add or remove 5 minutes (local). With no limit (local), show time passed instead of time left.
 - The interviewer always speaks first, then waits. Make it obvious when it's the person's turn, and that their voice is being picked up.
-- Only the orb, the state, the time and End are visible by default.
+- **Captions** are on by default: under a smaller orb, one sentence at a time as the interviewer says it. While the person answers, the question stays, and their own last sentence shows below it once they finish. The area has a fixed height, so nothing moves; a long sentence is shown in parts, and one that still doesn't fit ends in "…". Screen readers don't announce them over the voice. The CC button by the time turns them off and on, and so does the menu under your name.
+- With captions off, only the orb, the state, the time and End are visible.
 - Today's status panel repeats most of this information. Merge it or remove it.
 - States: listening, thinking, speaking, last minutes, voice service problem, connection lost, microphone cut off.
 - On a phone the screen stays awake by itself, so no control is needed.
@@ -172,13 +173,13 @@ The same screens run in two modes. Design the online one first, then show what d
 
 ## Content to design with
 Use realistic text, not placeholder text. This person is made up.
-- **Person:** Alex Rivera, senior backend engineer. **Job:** Platform Engineer.
-- **Score:** 8/10. "Strong, specific answers on failure handling. Examples still stay within your own team."
-- **Strengths:** "Named the cause of consumer lag before suggesting a fix." "Uses real numbers: response time cut from 900 to 180 ms."
-- **Needs work:** "Few examples of influencing other teams." "Rambles when you don't start with a summary."
-- **Next steps:** "Prepare two stories about working across teams." "Practice opening each answer with one sentence."
+- **Person:** Alex Rivera, web developer at an online store. **Job:** Web Developer at Juniper Books. **Interviewer:** Hiring manager. The full example is in `shared/example/`.
+- **Score:** 7/10. "You gave clear, specific examples with real results and a sensible plan for the slow-phone situation."
+- **Strengths:** "Shows the result and what you learned: abandoned carts fell from about 70% to 61%."
+- **Needs work:** "You would wait until a fix is fully done before going back to support."
+- **Next steps:** "Rehearse an early update: what you know so far, what you're checking, and when you'll come back with more."
 - **App event in the transcript:** "You went quiet, so the interviewer checked in."
-- **Interviewer line:** "Your Kafka consumers are an hour behind during peak. Walk me through what you do."
+- **Interviewer line:** "You reworked the checkout at Maple & Main. How did that go?"
 - Also try a very long answer, a long job title, and 20 past sessions.
 
 ## Accessibility

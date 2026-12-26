@@ -5,7 +5,9 @@ import { readVolume } from "../features/audio/analyser-volume";
 import type { AgentState, TranscriptEntry } from "../hooks/types";
 import { useWakeLock } from "../hooks/useWakeLock";
 import { clockLabel } from "../lib/format";
+import type { CaptionState } from "../lib/captions";
 import { liveLines } from "../lib/transcript";
+import { Captions } from "./Captions";
 import { VoiceList } from "./Choices";
 import Orb from "./Orb";
 import { Ring } from "./OrbArt";
@@ -25,6 +27,11 @@ interface CallScreenProps {
   orb: string;
   agentState: AgentState;
   transcript: TranscriptEntry[];
+  /** Null: turned off */
+  captions: CaptionState | null;
+  onCaptionsChange: (on: boolean) => void;
+  /** Seconds of the interviewer's audio played so far */
+  playedTime: () => number;
   durationMinutes: number | null;
   elapsedSeconds: number;
   error: string | null;
@@ -47,6 +54,7 @@ const LABELS: Record<AgentState, string> = {
 
 export default function CallScreen(props: CallScreenProps) {
   const { practice, interviewer, position, agentState, durationMinutes, elapsedSeconds } = props;
+  const { captions } = props;
   const [sheet, setSheet] = useState<"transcript" | "voice" | "end" | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   useWakeLock();
@@ -67,7 +75,7 @@ export default function CallScreen(props: CallScreenProps) {
         <div className="flex min-w-0 items-center gap-3">
           <span
             className={cn(
-              "flex size-11 shrink-0 items-center justify-center rounded-xl",
+              "flex size-11 shrink-0 items-center justify-center rounded-xl max-[26rem]:hidden",
               props.tint,
             )}
           >
@@ -80,15 +88,29 @@ export default function CallScreen(props: CallScreenProps) {
             </span>
           </span>
         </div>
-        <button
-          type="button"
-          disabled={!props.onDurationChange}
-          aria-expanded={props.onDurationChange && adjusting}
-          onClick={() => setAdjusting(!adjusting)}
-          className="min-h-11 shrink-0 rounded-full border px-4.5 font-medium tabular-nums enabled:hover:bg-accent"
-        >
-          {clockLabel(elapsedSeconds, durationMinutes)}
-        </button>
+        <div className="flex shrink-0 gap-2">
+          <button
+            type="button"
+            aria-label="Captions"
+            aria-pressed={captions !== null}
+            onClick={() => props.onCaptionsChange(captions === null)}
+            className={cn(
+              "h-11 w-12 rounded-full border text-[15px] font-bold",
+              captions ? "border-foreground bg-foreground text-background" : "hover:bg-accent",
+            )}
+          >
+            CC
+          </button>
+          <button
+            type="button"
+            disabled={!props.onDurationChange}
+            aria-expanded={props.onDurationChange && adjusting}
+            onClick={() => setAdjusting(!adjusting)}
+            className="min-h-11 rounded-full border px-4.5 font-medium tabular-nums enabled:hover:bg-accent max-[22rem]:px-3"
+          >
+            {clockLabel(elapsedSeconds, durationMinutes)}
+          </button>
+        </div>
       </div>
       {adjusting && (
         <div role="group" aria-label="Change the time" className="flex justify-center gap-2 px-6">
@@ -123,48 +145,73 @@ export default function CallScreen(props: CallScreenProps) {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-hidden px-6">
-        <Orb
-          voice={props.orb}
-          status={agentState}
-          agentAnalyser={props.agentAnalyser}
-          userAnalyser={props.userAnalyser}
-          className="w-[min(85vw,46dvh,440px)]"
-        />
-        <div className="flex flex-col items-center gap-2 text-center">
-          <span className="flex h-7 items-center text-primary">
-            {agentState === "LISTENING" && <MicLevel analyser={props.userAnalyser} />}
-            {agentState === "THINKING" && <Dots />}
-            {agentState === "SPEAKING" && <Volume2 className="size-[22px]" aria-hidden />}
-          </span>
-          <h1 aria-live="polite" className="text-3xl leading-tight font-semibold tracking-tight">
-            {LABELS[agentState]}
-          </h1>
-          <Hint
-            key={agentState}
-            state={agentState}
-            practice={practice}
-            analyser={props.userAnalyser}
+      {/* Its size decides how much room the orb gets above the captions */}
+      <div className="min-h-0 flex-1 overflow-hidden px-6 [container-type:size]">
+        <div className="flex h-full flex-col items-center justify-center gap-6">
+          <Orb
+            voice={props.orb}
+            status={agentState}
+            agentAnalyser={props.agentAnalyser}
+            userAnalyser={props.userAnalyser}
+            className={cn(
+              "transition-[width] duration-300 motion-reduce:transition-none",
+              captions
+                ? "shrink-0 w-[clamp(0px,100cqh-316px,220px)] sm:w-[clamp(0px,100cqh-280px,300px)]"
+                : "w-[min(85vw,46dvh,440px)]",
+            )}
           />
-        </div>
-        {props.error && (
-          <div role="alert" className="flex max-w-md items-start gap-4 rounded-2xl bg-panel p-4">
-            <p className="flex-1 wrap-anywhere">
-              <span className="font-semibold">The voice service had a problem.</span> {props.error}
-            </p>
-            <button
-              type="button"
-              onClick={props.onDismissError}
-              className="-my-2 min-h-11 font-semibold underline underline-offset-[3px]"
+          <div
+            className={cn(
+              "flex shrink-0 items-center text-center",
+              captions ? "gap-3" : "flex-col gap-2",
+            )}
+          >
+            <span className="flex h-7 items-center text-primary">
+              {agentState === "LISTENING" && <MicLevel analyser={props.userAnalyser} />}
+              {agentState === "THINKING" && <Dots />}
+              {agentState === "SPEAKING" && <Volume2 className="size-[22px]" aria-hidden />}
+            </span>
+            <h1
+              aria-live="polite"
+              className={
+                captions
+                  ? "text-xl leading-7 font-semibold"
+                  : "text-3xl leading-tight font-semibold tracking-tight"
+              }
             >
-              Close
-            </button>
+              {LABELS[agentState]}
+            </h1>
+            {!captions && (
+              <Hint
+                key={agentState}
+                state={agentState}
+                practice={practice}
+                analyser={props.userAnalyser}
+              />
+            )}
           </div>
-        )}
+          {captions && (
+            <div className="h-[min(236px,100cqh-76px)] w-full max-w-[572px] shrink-0 overflow-hidden sm:h-[min(200px,100cqh-76px)]">
+              {props.error ? (
+                <CallError message={props.error} onDismiss={props.onDismissError} />
+              ) : (
+                <Captions
+                  captions={captions}
+                  speaking={agentState === "SPEAKING"}
+                  interviewer={interviewer}
+                  playedTime={props.playedTime}
+                />
+              )}
+            </div>
+          )}
+          {!captions && props.error && (
+            <CallError message={props.error} onDismiss={props.onDismissError} />
+          )}
+        </div>
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-12 sm:py-4">
-        <span className="flex gap-6">
+        <span className="flex gap-6 max-[22rem]:gap-4">
           <Button variant="link" size="inline" onClick={() => setSheet("transcript")}>
             Transcript
           </Button>
@@ -179,7 +226,7 @@ export default function CallScreen(props: CallScreenProps) {
             Voice
           </Button>
         </span>
-        <Button variant="dark" onClick={() => setSheet("end")}>
+        <Button variant="dark" className="max-[22rem]:px-4" onClick={() => setSheet("end")}>
           End {kind}
         </Button>
       </div>
@@ -216,6 +263,23 @@ export default function CallScreen(props: CallScreenProps) {
         </Sheet>
       )}
     </main>
+  );
+}
+
+function CallError({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  return (
+    <div role="alert" className="mx-auto flex max-w-md items-start gap-4 rounded-2xl bg-panel p-4">
+      <p className="flex-1 wrap-anywhere">
+        <span className="font-semibold">The voice service had a problem.</span> {message}
+      </p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="-my-2 min-h-11 font-semibold underline underline-offset-[3px]"
+      >
+        Close
+      </button>
+    </div>
   );
 }
 

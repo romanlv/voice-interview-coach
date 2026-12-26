@@ -1,10 +1,18 @@
 import type { EndReason } from "../features/api/types";
+import {
+  type CaptionState,
+  captionTurn,
+  interviewerSaid,
+  noCaptions,
+  youSaid,
+} from "../lib/captions";
 import type { AgentState, ConnectionState, SessionConfig, TranscriptEntry } from "./types";
 
 export interface VoiceSessionState {
   connectionState: ConnectionState;
   agentState: AgentState;
   transcript: TranscriptEntry[];
+  captions: CaptionState;
   /** Setup choices for the session; durationMinutes here is the starting limit */
   activeConfig: SessionConfig | null;
   /** Live limit, adjustable mid-session */
@@ -20,6 +28,7 @@ export const initialState: VoiceSessionState = {
   connectionState: "disconnected",
   agentState: "LISTENING",
   transcript: [],
+  captions: noCaptions,
   activeConfig: null,
   durationMinutes: null,
   elapsedSeconds: 0,
@@ -33,10 +42,23 @@ export type VoiceSessionAction =
   | { type: "DISCONNECT" }
   | { type: "SESSION_ENDED"; reason: EndReason }
   | { type: "SET_AGENT_STATE"; agentState: AgentState }
-  | { type: "ADD_TRANSCRIPT"; entry: TranscriptEntry }
+  /** audioFrom: where the audio of something the interviewer says starts */
+  | { type: "ADD_TRANSCRIPT"; entry: TranscriptEntry; audioFrom?: number }
+  | { type: "REPLY_RECEIVED"; audioEnd: number }
   | { type: "SET_ELAPSED"; seconds: number }
   | { type: "SET_DURATION"; durationMinutes: number | null }
   | { type: "SET_ERROR"; message: string | null };
+
+function addCaption(
+  captions: CaptionState,
+  entry: TranscriptEntry,
+  audioFrom: number,
+): CaptionState {
+  if (entry.role === "user") return youSaid(captions, entry.content);
+  const nudge = entry.role === "system" && entry.kind === "silence-nudge";
+  if (entry.role === "system" && !nudge) return captions;
+  return interviewerSaid(captions, entry.content, audioFrom, nudge);
+}
 
 export function voiceSessionReducer(
   state: VoiceSessionState,
@@ -64,10 +86,21 @@ export function voiceSessionReducer(
       return state.endedBy ? state : { ...state, endedBy: action.reason };
 
     case "SET_AGENT_STATE":
-      return { ...state, agentState: action.agentState };
+      return {
+        ...state,
+        agentState: action.agentState,
+        captions: captionTurn(state.captions, state.agentState, action.agentState),
+      };
 
     case "ADD_TRANSCRIPT":
-      return { ...state, transcript: [...state.transcript, action.entry] };
+      return {
+        ...state,
+        transcript: [...state.transcript, action.entry],
+        captions: addCaption(state.captions, action.entry, action.audioFrom ?? 0),
+      };
+
+    case "REPLY_RECEIVED":
+      return { ...state, captions: { ...state.captions, end: action.audioEnd } };
 
     case "SET_ELAPSED":
       return { ...state, elapsedSeconds: action.seconds };

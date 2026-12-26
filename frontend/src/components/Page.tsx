@@ -174,6 +174,16 @@ function ProfileMenu() {
             </Choice>
           ))}
         </DropdownMenu.RadioGroup>
+        <DropdownMenu.Separator className="mx-3.5 my-1.5 border-t" />
+        <DropdownMenu.Label className={MENU_LABEL}>Captions in calls</DropdownMenu.Label>
+        <DropdownMenu.RadioGroup
+          aria-label="Captions in calls"
+          value={app.settings.captions ? "on" : "off"}
+          onValueChange={(v) => app.settings.setCaptions(v === "on")}
+        >
+          <Choice value="on">On</Choice>
+          <Choice value="off">Off</Choice>
+        </DropdownMenu.RadioGroup>
         {app.online && (
           <>
             <DropdownMenu.Separator className="mx-3.5 my-1.5 border-t" />

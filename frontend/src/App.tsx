@@ -189,6 +189,9 @@ export default function App({ online = null }: { online?: OnlineSpace | null }) 
           }
           agentState={session.agentState}
           transcript={session.transcript}
+          captions={settings.captions ? session.captions : null}
+          onCaptionsChange={settings.setCaptions}
+          playedTime={session.playedTime}
           durationMinutes={session.durationMinutes}
           elapsedSeconds={session.elapsedSeconds}
           error={session.error}

@@ -11,6 +11,7 @@ export class TTSPlayer {
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
   private nextPlayTime = 0;
+  private received = 0;
   private sources: AudioBufferSourceNode[] = [];
   private remainder: Uint8Array | null = null;
   private started = false;
@@ -78,6 +79,7 @@ export class TTSPlayer {
     const startTime = this.nextPlayTime < now ? now + JITTER_LEAD_SECONDS : this.nextPlayTime;
     source.start(startTime);
     this.nextPlayTime = startTime + audioBuffer.duration;
+    this.received += audioBuffer.duration;
     this.sources.push(source);
 
     if (!this.started) {
@@ -102,6 +104,16 @@ export class TTSPlayer {
   remainingTime() {
     if (!this.ctx) return 0;
     return Math.max(0, this.nextPlayTime - this.ctx.currentTime);
+  }
+
+  /** Seconds of audio received so far, played or not */
+  receivedTime() {
+    return this.received;
+  }
+
+  /** Seconds of audio played so far. Audio that was stopped counts as played. */
+  playedTime() {
+    return this.received - this.remainingTime();
   }
 
   stop() {

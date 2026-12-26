@@ -65,6 +65,21 @@ describe("voiceSessionReducer", () => {
     expect(live.transcript).toEqual([entry]);
   });
 
+  test("keeps the captions in step with who speaks", () => {
+    let next = voiceSessionReducer(initialState, {
+      type: "ADD_TRANSCRIPT",
+      entry: { id: 1, role: "assistant", content: "What did you do?", at: 0 },
+      audioFrom: 4,
+    });
+    next = voiceSessionReducer(next, { type: "REPLY_RECEIVED", audioEnd: 6 });
+    expect(next.captions).toMatchObject({ reply: [{ text: "What did you do?", from: 4 }], end: 6 });
+    for (const agentState of ["SPEAKING", "LISTENING"] as const) {
+      next = voiceSessionReducer(next, { type: "SET_AGENT_STATE", agentState });
+    }
+    next = voiceSessionReducer(next, { type: "ADD_TRANSCRIPT", entry });
+    expect(next.captions).toMatchObject({ asked: "What did you do?", answer: "hi", reply: [] });
+  });
+
   test("SET_ELAPSED, SET_DURATION, SET_ERROR", () => {
     let next = voiceSessionReducer(live, { type: "SET_ELAPSED", seconds: 61 });
     next = voiceSessionReducer(next, { type: "SET_DURATION", durationMinutes: null });

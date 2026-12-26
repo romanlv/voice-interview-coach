@@ -88,6 +88,7 @@ export function useVoiceSession({ openCall, onSessionEnded }: VoiceSessionOption
     dispatch({
       type: "ADD_TRANSCRIPT",
       entry: { id: nextId++, role: "system", kind, content, at: Date.now() },
+      audioFrom: ttsRef.current.receivedTime(),
     });
   }, []);
 
@@ -178,6 +179,7 @@ export function useVoiceSession({ openCall, onSessionEnded }: VoiceSessionOption
           dispatch({
             type: "ADD_TRANSCRIPT",
             entry: { id: nextId++, role, content, at: Date.now() },
+            audioFrom: ttsRef.current.receivedTime(),
           });
           if (role === "user") {
             userSpeakingRef.current = false;
@@ -221,6 +223,7 @@ export function useVoiceSession({ openCall, onSessionEnded }: VoiceSessionOption
             waitingForAgentAudioDrainRef.current = false;
             break;
           }
+          dispatch({ type: "REPLY_RECEIVED", audioEnd: ttsRef.current.receivedTime() });
           // Wait until local playback is fully drained before opening the
           // response window for silence nudges.
           waitingForAgentAudioDrainRef.current = true;
@@ -377,12 +380,17 @@ export function useVoiceSession({ openCall, onSessionEnded }: VoiceSessionOption
 
   const changeVoice = useCallback((next: string) => callRef.current?.changeVoice(next), []);
 
+  const playedTime = useCallback(() => ttsRef.current.playedTime(), []);
+
   const dismissError = useCallback(() => dispatch({ type: "SET_ERROR", message: null }), []);
 
   return {
     connectionState: state.connectionState,
     agentState: state.agentState,
     transcript: state.transcript,
+    captions: state.captions,
+    /** Seconds of the interviewer's audio played so far, for the captions */
+    playedTime,
     activeConfig: state.activeConfig,
     durationMinutes: state.durationMinutes,
     elapsedSeconds: state.elapsedSeconds,
