@@ -102,19 +102,7 @@ cp backend/.env.example backend/.env
 
 ### Choosing the LLM
 
-`LLM_MODEL` is `<provider>:<model>`; `LLM_EFFORT` is `low`, `medium` or `high`; unset uses the provider's default and sends no reasoning params, for models that don't support them.
-
-| `LLM_MODEL`                     | Runs through              | Credential                                       |
-| ------------------------------- | ------------------------- | ------------------------------------------------ |
-| `claude-code:claude-opus-5-5`   | Claude Agent SDK          | `CLAUDE_CODE_OAUTH_TOKEN` (subscription) or `ANTHROPIC_API_KEY` |
-| `anthropic:claude-opus-5-5`     | LangChain + deepagents    | `ANTHROPIC_API_KEY`                              |
-| `openai:gpt-5.5`                | LangChain + deepagents    | `OPENAI_API_KEY` (`bun add @langchain/openai`)   |
-| `google-genai:gemini-3.5-flash` | LangChain + deepagents    | `GOOGLE_API_KEY` (`bun add @langchain/google-genai`) |
-| `openrouter:deepseek/deepseek-v4.1-flash-1214` | OpenRouter API | `OPENROUTER_API_KEY`                      |
-
-Any provider LangChain's `initChatModel` supports works the same way. The Claude Agent SDK and LangChain runners give the agent the same read-only view of `data/`; the app writes files itself.
-
-OpenRouter models get one request with the resume, profile and latest session, and no file tools, so they can't look up older sessions. Optional settings: `MAX_OUTPUT_TOKENS` (default 16000, `0` = no limit), `OPENROUTER_ZDR` (default `true`: only hosts that don't keep or train on your data) and `OPENROUTER_SORT` (`price`, `throughput` or `latency`).
+Set `LLM_MODEL` in `backend/.env` to `<provider>:<model>`, for example `claude-code:claude-opus-5-5` (your Claude subscription), `openrouter:deepseek/deepseek-v4.1-flash-1214` (cheap, and what the live demo uses) or any provider LangChain supports, such as `openai:gpt-5.5`. Add that provider's key to the same file; [`backend/.env.example`](backend/.env.example) lists the keys and optional settings.
 
 ## Evals
 
