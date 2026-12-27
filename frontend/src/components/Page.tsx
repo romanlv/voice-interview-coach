@@ -5,10 +5,13 @@ import {
   ChevronLeft,
   Folder,
   MessageSquareText,
+  Monitor,
+  Moon,
   Plus,
+  Sun,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { profileName, useApp } from "../hooks/useApp";
 import { humanize } from "../lib/library";
@@ -104,11 +107,11 @@ export function TabBar() {
   );
 }
 
-const THEMES: { id: Theme; name: string }[] = [
-  { id: "light", name: "Light" },
-  { id: "dark", name: "Dark" },
-  { id: "system", name: "Match device" },
-];
+const THEMES = [
+  { id: "light", name: "Light", Icon: Sun },
+  { id: "dark", name: "Dark", Icon: Moon },
+  { id: "system", name: "Match device", Icon: Monitor },
+] as const;
 
 const MENU_LABEL = "px-3.5 pt-2 pb-1 text-[15px] text-muted-foreground";
 
@@ -123,10 +126,66 @@ function Choice({ value, children }: { value: string; children: ReactNode }) {
   );
 }
 
+/** A setting stays in view when it changes, so that people see what it does */
+const keepOpen = (e: Event) => e.preventDefault();
+
+/** The menu itself only knows up and down */
+function moveSideways(e: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!step) return;
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+  items[items.findIndex((i) => i === document.activeElement) + step]?.focus();
+}
+
+function Settings() {
+  const { settings } = useApp();
+  const [theme, setTheme] = useTheme();
+  return (
+    <>
+      <DropdownMenu.RadioGroup
+        aria-label="Appearance"
+        value={theme}
+        onValueChange={(t) => setTheme(t as Theme)}
+        onKeyDown={moveSideways}
+        className="flex min-h-13 items-center justify-between gap-3 pr-1.5 pl-3.5 font-medium sm:min-w-71"
+      >
+        <span aria-hidden>Appearance</span>
+        <span className="flex">
+          {THEMES.map(({ id, name, Icon }) => (
+            <DropdownMenu.RadioItem
+              key={id}
+              value={id}
+              aria-label={name}
+              title={name}
+              onSelect={keepOpen}
+              className="flex size-11 cursor-pointer items-center justify-center rounded-xl text-muted-foreground outline-none data-highlighted:bg-accent data-[state=checked]:text-foreground data-[state=checked]:inset-ring-2 data-[state=checked]:inset-ring-foreground"
+            >
+              <Icon className="size-5" aria-hidden />
+            </DropdownMenu.RadioItem>
+          ))}
+        </span>
+      </DropdownMenu.RadioGroup>
+      <DropdownMenu.CheckboxItem
+        checked={settings.captions}
+        onCheckedChange={settings.setCaptions}
+        onSelect={keepOpen}
+        className={cn(MENU_ITEM, "group min-h-13 justify-between")}
+      >
+        Captions in calls
+        <span
+          aria-hidden
+          className="flex h-7 w-12 shrink-0 rounded-full bg-muted-foreground/70 p-[3px] group-data-[state=checked]:bg-foreground"
+        >
+          <span className="size-[22px] rounded-full bg-background transition-transform group-data-[state=checked]:translate-x-5" />
+        </span>
+      </DropdownMenu.CheckboxItem>
+    </>
+  );
+}
+
 /** Whose app this is, and everything that isn't about one interview or file */
 function ProfileMenu() {
   const app = useApp();
-  const [theme, setTheme] = useTheme();
   const { candidates, candidate, setCandidate } = app.library;
   const name = profileName(app);
   function choose(id: string) {
@@ -166,24 +225,7 @@ function ProfileMenu() {
             <DropdownMenu.Separator className="mx-3.5 my-1.5 border-t" />
           </>
         )}
-        <DropdownMenu.Label className={MENU_LABEL}>Appearance</DropdownMenu.Label>
-        <DropdownMenu.RadioGroup value={theme} onValueChange={(t) => setTheme(t as Theme)}>
-          {THEMES.map((t) => (
-            <Choice key={t.id} value={t.id}>
-              {t.name}
-            </Choice>
-          ))}
-        </DropdownMenu.RadioGroup>
-        <DropdownMenu.Separator className="mx-3.5 my-1.5 border-t" />
-        <DropdownMenu.Label className={MENU_LABEL}>Captions in calls</DropdownMenu.Label>
-        <DropdownMenu.RadioGroup
-          aria-label="Captions in calls"
-          value={app.settings.captions ? "on" : "off"}
-          onValueChange={(v) => app.settings.setCaptions(v === "on")}
-        >
-          <Choice value="on">On</Choice>
-          <Choice value="off">Off</Choice>
-        </DropdownMenu.RadioGroup>
+        <Settings />
         {app.online && (
           <>
             <DropdownMenu.Separator className="mx-3.5 my-1.5 border-t" />
