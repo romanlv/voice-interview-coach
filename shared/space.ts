@@ -80,7 +80,8 @@ export type ErrorCode =
   | "too_many_files"
   /** The uploaded file isn't a resume that can be read */
   | "bad_file"
-  | "too_many_uploads"
+  /** The link has no job ad that can be read */
+  | "bad_job_link"
   | "already_exists"
   /** Less than a minute left */
   | "no_minutes"

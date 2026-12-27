@@ -54,19 +54,6 @@ test("a closed copy reads files only for people who have a space", async () => {
   expect(modelRequests).toHaveLength(0);
 });
 
-test("a space has a limited number of uploads, also after its data was deleted", async () => {
-  const visitor = await newVisitor();
-  await visitor.setInSpace({ MAX_RESUME_UPLOADS: 2 });
-  expect((await visitor.upload("José")).status).toBe(200);
-  await visitor.send("DELETE", "space");
-  expect((await visitor.upload("José")).status).toBe(200);
-  expect(await visitor.upload("José")).toMatchObject({
-    status: 403,
-    body: { code: "too_many_uploads" },
-  });
-  expect(modelRequests).toHaveLength(2);
-});
-
 test("unpacks a Word file in the Worker", async () => {
   // Only word/document.xml, made with "zip -X"
   const docx = Uint8Array.from(

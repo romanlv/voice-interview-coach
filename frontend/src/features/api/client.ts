@@ -1,4 +1,5 @@
 import { MAX_RESUME_FILE_BYTES } from "../../../../shared/file-params.ts";
+import type { JobAd } from "../../../../shared/job-ad.ts";
 import type { ConvertedResume } from "../../../../shared/resume-file.ts";
 import { BOT_CHECK_HEADER } from "../../../../shared/space.ts";
 import { toJpeg } from "../../lib/image.ts";
@@ -17,6 +18,8 @@ const PROMPT_TIMEOUT_MS = 240_000;
 const SESSION_END_TIMEOUT_MS = 180_000;
 // A scanned PDF takes two agent runs of up to 90s
 const RESUME_FILE_TIMEOUT_MS = 200_000;
+// 20s for the page + a 90s agent run
+const JOB_LINK_TIMEOUT_MS = 120_000;
 const TOKEN_TIMEOUT_MS = 15_000;
 const FILE_TIMEOUT_MS = 15_000;
 
@@ -109,6 +112,10 @@ export async function readResumeFile(
     "Reading the file",
   );
 }
+
+/** The job ad behind a link, without what doesn't matter in an interview. It isn't saved yet. */
+export const readJobLink = (url: string) =>
+  sendJson<JobAd>("POST", "api/job-link", { url }, JOB_LINK_TIMEOUT_MS, "Reading the link");
 
 export const fetchSampleResume = () =>
   requestJson<{ name: string; content: string }>(

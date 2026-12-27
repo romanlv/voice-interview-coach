@@ -29,6 +29,7 @@ import {
   readCookie,
   setCookie,
 } from "./link.ts";
+import { readLink } from "./job-link.ts";
 import { parseName } from "./names.ts";
 import { readResumeUpload } from "./resume-upload.ts";
 import { HARD_MAX_CHARS, parseSettings, type Settings } from "./settings.ts";
@@ -76,21 +77,18 @@ async function refuseNewVisitor(
     : null;
 }
 
-/** Whoever asks, the number of paid requests is limited: by their space, or by the bot check. */
+/** Each file costs a model request, so whoever has no space yet needs a bot check for it. */
 const readUpload = (request: Request, env: Cloudflare.Env) =>
-  readResumeUpload(request, env, async () => {
-    const key = readCookie(request);
-    const allowed = key && (await findSpace(env, key)?.takeUpload(key.secret));
-    if (allowed) return null;
-    if (allowed === false) {
-      return fail(
-        403,
-        "too_many_uploads",
-        "This space has used up its file uploads. Paste the text",
-      );
-    }
-    return refuseNewVisitor(parseSettings(env), request.headers.get(BOT_CHECK_HEADER));
-  });
+  readResumeUpload(request, env, async () =>
+    (await checkKey(env, readCookie(request))).valid
+      ? null
+      : refuseNewVisitor(parseSettings(env), request.headers.get(BOT_CHECK_HEADER)),
+  );
+
+const readJobAd = (request: Request, env: Cloudflare.Env) =>
+  readLink(request, env, async () =>
+    (await checkKey(env, readCookie(request))).valid ? null : noSpace(),
+  );
 
 async function createSpace(request: Request, env: Cloudflare.Env): Promise<Response> {
   const url = new URL(request.url);
@@ -151,7 +149,7 @@ async function route(request: Request, env: Cloudflare.Env): Promise<Response> {
   const changes = !reads || request.headers.has("Upgrade");
   if (changes && !isSameOrigin(request)) return badRequest("This request came from another site");
 
-  // The only answers that need no space. None of them has a visitor's saved data.
+  // None of these answers has a visitor's saved data. Only the job link needs a space.
   switch (`${request.method} ${url.pathname}`) {
     case "GET /api/config":
       return ok(config(env));
@@ -161,6 +159,8 @@ async function route(request: Request, env: Cloudflare.Env): Promise<Response> {
       return ok(SAMPLE_RESUME);
     case "POST /api/resume-file":
       return readUpload(request, env);
+    case "POST /api/job-link":
+      return readJobAd(request, env);
     case "POST /api/space":
       return createSpace(request, env);
     case "POST /api/link":

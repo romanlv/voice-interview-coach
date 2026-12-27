@@ -2,6 +2,7 @@ import { extractTagged, type SessionSummary } from "./output.ts";
 import {
   FIRST_MEETING_RULE,
   INTERVIEW_SYSTEM_PROMPT,
+  JOB_AD_SYSTEM_PROMPT,
   PRACTICE_SYSTEM_PROMPT,
   PROFILE_UPDATE_SYSTEM_PROMPT,
   RESUME_SYSTEM_PROMPT,
@@ -21,6 +22,7 @@ const SUMMARY_TIMEOUT_MS = 120_000;
 const PROFILE_UPDATE_TIMEOUT_MS = 180_000;
 // The page waits twice as long, because a scanned PDF takes two tasks
 const RESUME_TIMEOUT_MS = 90_000;
+const JOB_AD_TIMEOUT_MS = 90_000;
 
 /** A file's text, or null if it doesn't exist */
 type FileText = string | null;
@@ -65,6 +67,27 @@ export function resumeTask(content: { text: string } | { files: TaskFile[] }): A
     ...(!inText && { files: content.files }),
     label: "Reading resume file",
     timeoutMs: RESUME_TIMEOUT_MS,
+  };
+}
+
+/**
+ * Chooses the lines of a web page that are the job ad: their numbers in <lines> tags, after the
+ * <company> and <title>; NONE if the page has no ad. `company` and `title` can be "".
+ */
+export function jobAdTask(page: { company: string; title: string; lines: string[] }): AgentTask {
+  const names = [
+    page.company && `Employer in the page's data: ${page.company}`,
+    page.title && `Job title in the page's data: ${page.title}`,
+  ].filter(Boolean);
+  return {
+    systemPrompt: JOB_AD_SYSTEM_PROMPT,
+    message: `Choose the lines to keep.
+
+<page>
+${[...names, ...page.lines.map((line, i) => `${i + 1}: ${line}`)].join("\n")}
+</page>`,
+    label: "Reading job ad",
+    timeoutMs: JOB_AD_TIMEOUT_MS,
   };
 }
 

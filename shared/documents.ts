@@ -24,6 +24,8 @@ export interface PositionItem {
   id: string;
   title: string;
   company: string | null;
+  /** Where the job ad is; always http or https, so it is safe to show as a link */
+  url: string | null;
   status: DocumentStatus;
 }
 
@@ -53,9 +55,28 @@ export const isGenericInterviewer = (id: string) => GENERIC_INTERVIEWERS.include
 const statusOf = (status: string | undefined): DocumentStatus =>
   status?.toLowerCase() === "archived" ? "archived" : "active";
 
+/** A typed link as a full address, or null if it isn't one. "jobs.example.com/1" gets https:// */
+export function toWebAddress(link: string | undefined): string | null {
+  const text = link?.trim();
+  if (!text || text.length > 2_000) return null;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);
+    const isWeb = url.protocol === "https:" || url.protocol === "http:";
+    return isWeb && url.hostname.includes(".") ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function toPositionItem({ id, content }: TextFile): PositionItem {
-  const { title, company, status } = parseFacts(content).facts;
-  return { id, title: title || id, company: company || null, status: statusOf(status) };
+  const { title, company, url, status } = parseFacts(content).facts;
+  return {
+    id,
+    title: title || id,
+    company: company || null,
+    url: toWebAddress(url),
+    status: statusOf(status),
+  };
 }
 
 /** `based_on` comes from a user's file, so it only counts if it names a generic interviewer. */

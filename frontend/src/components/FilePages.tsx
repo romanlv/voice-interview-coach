@@ -16,6 +16,7 @@ import {
 } from "../lib/library";
 import { hrefFor, leave, redirect, type Route } from "../lib/router";
 import { voiceName } from "../lib/voices";
+import { AdLink } from "./AdLink";
 import { Criteria } from "./Criteria";
 import { InterviewerEditor, PositionEditor, ResumeEditor } from "./editors";
 import { FileMenu } from "./FileMenu";
@@ -592,7 +593,9 @@ export function JobPage({
       title={primary}
       subtitle={secondary}
       status={position.status}
-    />
+    >
+      {position.url && <AdLink url={position.url} />}
+    </DocPage>
   );
 }
 

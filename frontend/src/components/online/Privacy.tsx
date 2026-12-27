@@ -15,11 +15,11 @@ export function PrivacyText({ config: { contact } }: { config: OnlineConfig }) {
   const points = [
     {
       title: "What is saved",
-      text: "Your name, resume, job descriptions, interviewers, transcripts, feedback and the coach's notes. There are no recordings of your voice.",
+      text: "Your name, resume, job descriptions and the links to them, interviewers, transcripts, feedback and the coach's notes. There are no recordings of your voice.",
     },
     {
       title: "Who processes it",
-      text: "Deepgram turns your speech into text and speaks for the interviewer. OpenRouter passes your texts to the AI model that writes the questions and the feedback. If you upload a resume file, it is turned into text the same way, and the file itself isn't saved in your space. Cloudflare stores your space.",
+      text: "Deepgram turns your speech into text and speaks for the interviewer. OpenRouter passes your texts to the AI model that writes the questions and the feedback. If you upload a resume file, it is turned into text the same way, and the file itself isn't saved in your space. If you give a link to a job ad, our server opens the page, not your browser, and OpenRouter gets the page's text to find the ad in it. Cloudflare stores your space.",
     },
     {
       title: "Who can read it",

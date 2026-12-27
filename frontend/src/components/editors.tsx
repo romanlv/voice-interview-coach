@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { joinCriteria, splitCriteria } from "../../../shared/criteria.ts";
+import { toWebAddress } from "../../../shared/documents.ts";
 import { parseFacts, setFacts } from "../../../shared/facts.ts";
 import { fetchSampleResume, readResumeFile } from "../features/api/client";
 import { createDoc, type Doc, replaceDoc } from "../features/api/library.ts";
@@ -15,9 +16,11 @@ import {
   toFileId,
 } from "../lib/library";
 import { charLimit } from "../lib/limits";
+import { fillPosition, type PositionText } from "../lib/position";
 import { VoicePicker } from "./Choices";
 import { CriteriaEditor, useDefaultList } from "./Criteria";
 import { InlineForm, InlineSelect, InlineText } from "./InlineForm";
+import { JobLink } from "./JobLink";
 import { Notice } from "./Page";
 import { TextTools } from "./TextTools";
 import { Button } from "./ui/button";
@@ -189,15 +192,35 @@ export function PositionEditor({
   const max = charLimit(online?.config, "position");
   const [form, setForm, draft] = useDraft(`position/${id ?? ""}`, () => {
     const { facts, text } = parseFacts(original);
-    return { company: facts.company ?? "", jobTitle: facts.title ?? "", text: text.trim() };
+    return {
+      company: facts.company ?? "",
+      jobTitle: facts.title ?? "",
+      text: text.trim(),
+      link: facts.url ?? "",
+    };
   });
+  // The form may change while an ad is being read
+  const latest = useRef(form);
+  useEffect(() => {
+    latest.current = form;
+  }, [form]);
+  /** What the last link put into the form */
+  const lastAd = useRef<PositionText | null>(null);
   const { company, jobTitle, text } = form;
   const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value });
+  function fill(ad: PositionText): boolean {
+    const { filled, complete } = fillPosition(latest.current, ad, lastAd.current);
+    lastAd.current = ad;
+    setForm((current) => ({ ...current, ...filled }));
+    return complete;
+  }
   // An older file may have no company or title; its name is its title
   const named = company.trim() || jobTitle.trim() || (id && text.trim());
+  const url = toWebAddress(form.link);
+  const badLink = form.link.trim() !== "" && !url;
 
   async function save() {
-    const content = compose(original, { title: jobTitle, company }, text);
+    const content = compose(original, { title: jobTitle, company, url: url ?? "" }, text);
     let savedAs = id ?? "";
     if (id) await replaceDoc({ kind: "position", id }, content);
     else if (online) savedAs = await addFile("positions", { name: jobTitle || company, content });
@@ -214,11 +237,21 @@ export function PositionEditor({
     <InlineForm
       title={id ? "Edit position" : "Add a position"}
       draft={draft}
-      canSave={Boolean(named && text.length <= max)}
-      missing={!named && "Add a company or a job title."}
+      canSave={Boolean(named && !badLink && text.length <= max)}
+      missing={
+        badLink ? "The link isn't a web address." : !named && "Add a company or a job title."
+      }
       onSave={save}
       onCancel={onCancel}
     >
+      {!id && (
+        <JobLink
+          link={form.link}
+          onLink={set("link")}
+          onRead={fill}
+          onReplace={(ad) => setForm((current) => ({ ...current, ...ad }))}
+        />
+      )}
       <InlineText
         label="Company"
         placeholder="Company name"
@@ -244,6 +277,14 @@ export function PositionEditor({
         />
         <TextTools value={text} onChange={set("text")} max={max} />
       </div>
+      {id && (
+        <InlineText
+          label="Link to the job ad"
+          placeholder="Paste a link to find the ad again later"
+          value={form.link}
+          onChange={set("link")}
+        />
+      )}
     </InlineForm>
   );
 }

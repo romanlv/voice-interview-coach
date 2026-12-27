@@ -6,6 +6,7 @@ import {
   toSessionSummary,
 } from "../../../../shared/output.ts";
 import { convertResume } from "../../../../shared/resume-file.ts";
+import { readJobLink } from "../../../../shared/job-ad.ts";
 import type { PromptRequest, SessionParams } from "../../../../shared/session-params.ts";
 import {
   interviewerPath,
@@ -18,6 +19,7 @@ import {
   summaryTask,
 } from "../../../../shared/tasks.ts";
 import { getRunner } from "./runners/index.ts";
+import { openPublicPage } from "./public-fetch.ts";
 import { readSessions } from "../storage/session-reader.ts";
 import { saveProfile } from "../storage/user-files.ts";
 import { readDataFile, toVirtualPath } from "./virtual-fs.ts";
@@ -67,6 +69,10 @@ export async function generatePrompt(params: PromptRequest, signal?: AbortSignal
 /** An uploaded resume as markdown. Throws a ResumeFileError if the file is the problem. */
 export const readResumeFile = (bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal) =>
   convertResume(bytes, getRunner(), signal);
+
+/** The job ad behind a link. Throws a LinkError if the link is the problem. */
+export const readJobAd = (link: string, signal?: AbortSignal) =>
+  readJobLink(link, openPublicPage, getRunner(), signal);
 
 // --- Post-session: summary for the user now, profile update in the background ---
 

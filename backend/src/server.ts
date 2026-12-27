@@ -10,7 +10,8 @@ import { isSlug, parsePromptRequest, parseSessionEndRequest } from "../../shared
 import { isSessionName } from "../../shared/session-record.ts";
 import { retrySession, scoreSession } from "./features/session/score-session.ts";
 import { describeTokenError } from "./features/session/token-error.ts";
-import { generatePrompt, readJob, readResumeFile } from "./features/llm/agent.ts";
+import { generatePrompt, readJob, readJobAd, readResumeFile } from "./features/llm/agent.ts";
+import { LinkError } from "../../shared/public-page.ts";
 import { ResumeFileError } from "../../shared/resume-file.ts";
 import {
   parseFileContent,
@@ -179,6 +180,20 @@ async function resumeFileRoute(req: Request): Promise<Response> {
   }
 }
 
+/** The body has the link; the answer is the job ad, which isn't saved yet. */
+async function jobLinkRoute(req: Request): Promise<Response> {
+  if (!isJson(req)) return badRequest("Expected JSON");
+  const body = (await req.json().catch(() => null)) as { url?: unknown } | null;
+  if (typeof body?.url !== "string") return badRequest("The link is missing");
+  try {
+    return Response.json(await readJobAd(body.url, req.signal));
+  } catch (err) {
+    if (err instanceof LinkError) return badRequest(err.message);
+    console.error("Job link error:", err);
+    return Response.json({ error: "The model couldn't read it" }, { status: 500 });
+  }
+}
+
 // Only this computer by default: there is no login
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT) || 8082;
@@ -233,6 +248,14 @@ Bun.serve({
         // An agent run that can exceed idleTimeout
         server.timeout(req, 0);
         return resumeFileRoute(req);
+      },
+    },
+
+    "/api/job-link": {
+      POST: (req, server) => {
+        // As above
+        server.timeout(req, 0);
+        return jobLinkRoute(req);
       },
     },
 

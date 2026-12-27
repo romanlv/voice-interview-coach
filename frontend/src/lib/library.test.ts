@@ -32,6 +32,7 @@ const job = (id: string, status: PositionItem["status"] = "active"): PositionIte
   id,
   title: id,
   company: null,
+  url: null,
   status,
 });
 const session = (interviewer: string, score: number | null, position = "a"): SessionItem => ({

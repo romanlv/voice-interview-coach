@@ -53,7 +53,7 @@ data/
 
 **To get started:** open the app and choose **Add your resume** on the setup screen: paste it, upload a file, or use the sample. Your LLM turns a PDF, Word file, photo or almost any other format into markdown, without your name and contact details, for you to check before saving. You can add saved positions there too. Or create the files yourself, as `data/candidates/{your-name}/resume.md`. Plain markdown, no special format required.
 
-Positions are optional — add a markdown file with the job description and requirements to get role-specific questions.
+Positions are optional — add one to get role-specific questions. In the app, give a link to the job ad: your LLM keeps the part that matters in an interview and leaves out benefits and legal text, for you to check before saving. Some sites, such as Indeed, can't be read, so paste the text instead. The link is saved with the position (`url` at the top of its file), so you can open the original ad later. You can also add a markdown file with the job description yourself. How links were tested: [`docs/job-link.md`](docs/job-link.md).
 
 **Add your own interviewer** to prepare for a specific person or round, as `data/interviewers/{name}.md`:
 

@@ -140,6 +140,8 @@ From [data-design.md](data-design.md). Existing files must keep working without 
 - [x] Deploy from GitHub: every push to `main` runs the checks and then deploys (2026-12-26). The keys stay in Cloudflare; GitHub has only a token for this Worker
 - [x] New example (Alex Rivera, a web developer), shorter feedback, and an interviewer told not to make up company facts (2026-12-26). The notes prompt keeps its old wording, because the new one was no better in the evals
 - [ ] The coach's notes sometimes include a detail the candidate didn't say (the `notes: supported` eval fails now and then). Try a stronger model just for the notes
+- [x] Upload a resume in any format, without the name and contact details (2026-12-26)
+- [ ] Add a position from a link to the job ad, keeping only what matters in an interview ([job-link.md](job-link.md)): built and tested on this computer, not live yet. After the deploy, try a few links, because sites may refuse Cloudflare more often than a home connection
 - [ ] Share the link
 
 ## Later, if needed

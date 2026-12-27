@@ -9,6 +9,7 @@ import {
   personaText,
   toInterviewerItems,
   toPositionItem,
+  toWebAddress,
 } from "./documents.ts";
 
 const skills = {
@@ -31,6 +32,7 @@ test("files without facts use their file name and are active", () => {
     id: "staff role",
     title: "staff role",
     company: null,
+    url: null,
     status: "active",
   });
   expect(toInterviewerItems([{ id: "mine", content: "Text" }], [])).toMatchObject([
@@ -45,6 +47,22 @@ test("files without facts use their file name and are active", () => {
     },
   ]);
   expect(isGenericInterviewer("Job-Skills")).toBe(true);
+});
+
+test("a position keeps the link to its ad, but only a web address", () => {
+  const url = "https://jobs.example.com/1?gh_jid=2&ref=a:b#apply";
+  expect(toPositionItem({ id: "a", content: `---\nurl: ${url}\n---\nText` }).url).toBe(url);
+  expect(toWebAddress(" jobs.example.com/1 ")).toBe("https://jobs.example.com/1");
+  for (const bad of [
+    "",
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "/etc/passwd",
+    "acme",
+    "a b.c",
+  ]) {
+    expect(toWebAddress(bad)).toBeNull();
+  }
 });
 
 test("lists generic interviewers first and hides those of an archived job", () => {
@@ -85,9 +103,11 @@ test("the model gets the generic text, then the person, without app-only facts",
   expect(await personaText(unnamed, read)).toBe(
     `Be direct.\n\n${PERSON_HEADING}\n\nTitle: Technical\n\nAsks about Go.`,
   );
-  expect(jobText("---\ntitle: Platform\ncompany: Acme\nstatus: archived\n---\nText\n")).toBe(
-    "Job title: Platform\nCompany: Acme\n\nText",
-  );
+  expect(
+    jobText(
+      "---\ntitle: Platform\ncompany: Acme\nurl: https://a.example/1\nstatus: archived\n---\nText\n",
+    ),
+  ).toBe("Job title: Platform\nCompany: Acme\n\nText");
   expect(jobText("# Plain\n\nText\n")).toBe("# Plain\n\nText");
 });
 

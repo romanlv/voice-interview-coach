@@ -253,12 +253,18 @@ test("jobs and interviewers are saved, listed, changed and archived, in any alph
     visitor,
     "positions",
     "ignored",
-    "---\ntitle: Architect\ncompany: Ünal\n---\nText",
+    "---\ntitle: Architect\ncompany: Ünal\nurl: https://jobs.example.com/1\n---\nText",
   );
 
   expect((await visitor.get("positions")) as PositionItem[]).toEqual([
-    { id: titled, title: "Architect", company: "Ünal", status: "active" },
-    { id: job, title: "C++ Инженер", company: null, status: "active" },
+    {
+      id: titled,
+      title: "Architect",
+      company: "Ünal",
+      url: "https://jobs.example.com/1",
+      status: "active",
+    },
+    { id: job, title: "C++ Инженер", company: null, url: null, status: "active" },
   ]);
   const people: InterviewerItem[] = await visitor.get("interviewers");
   expect(people.map((i) => i.kind)).toEqual([
