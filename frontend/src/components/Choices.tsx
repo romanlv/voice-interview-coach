@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Volume2 } from "lucide-react";
+import { Check, ChevronDown, Play, Volume1, Volume2 } from "lucide-react";
 import { Popover } from "radix-ui";
 import {
   type ReactNode,
@@ -11,6 +11,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
+import { useVoiceSample } from "../hooks/useVoiceSample";
 import { lengthLabel } from "../lib/format";
 import { isWrongLength, parseMinutes } from "../lib/length";
 import { VOICE_GROUPS, VOICES, voiceName } from "../lib/voices";
@@ -141,43 +142,71 @@ export function LengthButtons({
 export function VoiceList({
   value,
   onChange,
+  samples,
   className,
 }: {
   value: string;
   onChange: (voice: string) => void;
+  /** Adds a button to hear each voice; not in a call, where it would talk over the interviewer */
+  samples?: boolean;
   className?: string;
 }) {
+  const sample = useVoiceSample();
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    current.current?.scrollIntoView({ block: "center" });
+    // A frame later: in a panel, the height is known only then
+    const frame = requestAnimationFrame(() => current.current?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
   }, []);
   return (
-    <div role="group" aria-label="Voices" className={cn("overflow-y-auto", className)}>
-      {VOICE_GROUPS.map((group) => (
-        <div key={group.label}>
-          <div className="pt-3 pb-1 text-[15px] text-muted-foreground">{group.label}</div>
-          {group.voices.map((v) => (
-            <button
-              key={v.id}
-              ref={v.id === value ? current : undefined}
-              type="button"
-              aria-pressed={v.id === value}
-              onClick={() => onChange(v.id)}
-              className="flex min-h-14 w-full items-center gap-3 text-left -outline-offset-2"
-            >
-              <Ring voice={v.id} className="size-[30px]" />
-              <span className="flex-1 leading-snug">
-                <span className="block font-semibold">{v.name}</span>
-                <span className="block text-[15px] text-muted-foreground">{v.description}</span>
-              </span>
-              {v.id === value && (
-                <Check className="mr-1.5 size-5 shrink-0 text-primary" aria-hidden />
-              )}
-            </button>
-          ))}
-        </div>
-      ))}
-    </div>
+    <>
+      <div role="group" aria-label="Voices" className={cn("overflow-y-auto", className)}>
+        {VOICE_GROUPS.map((group) => (
+          <div key={group.label}>
+            <div className="pt-3 pb-1 text-[15px] text-muted-foreground">{group.label}</div>
+            {group.voices.map((v) => (
+              <div key={v.id} className="flex items-center gap-2">
+                {samples && (
+                  <button
+                    type="button"
+                    aria-label={`${v.id === sample.playing ? "Stop" : "Hear"} ${v.name}`}
+                    onClick={() => sample.toggle(v.id)}
+                    className="-ml-1.5 flex size-11 shrink-0 items-center justify-center rounded-xl -outline-offset-2 hover:bg-accent"
+                  >
+                    {v.id === sample.playing ? (
+                      <Volume1 className="size-5" aria-hidden />
+                    ) : (
+                      <Play className="size-5" aria-hidden />
+                    )}
+                  </button>
+                )}
+                <button
+                  ref={v.id === value ? current : undefined}
+                  type="button"
+                  aria-pressed={v.id === value}
+                  onClick={() => onChange(v.id)}
+                  className="flex min-h-14 min-w-0 flex-1 items-center gap-3 text-left -outline-offset-2"
+                >
+                  <Ring voice={v.id} className="size-[30px]" />
+                  <span className="flex-1 leading-snug">
+                    <span className="block font-semibold">{v.name}</span>
+                    <span className="block text-[15px] text-muted-foreground">{v.description}</span>
+                  </span>
+                  {v.id === value && (
+                    <Check className="mr-1.5 size-5 shrink-0 text-primary" aria-hidden />
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      {sample.failed && (
+        <p role="alert" className="px-1.5 pt-3 text-[15px] text-destructive">
+          Couldn't play {voiceName(sample.failed)}. You can still choose it.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -223,7 +252,7 @@ function PickerRow({
           aria-label={label}
           sideOffset={6}
           collisionPadding={12}
-          className="z-50 w-(--radix-popover-trigger-width) min-w-72 animate-in rounded-3xl border bg-popover p-3 shadow-xl fade-in outline-none"
+          className="z-50 flex max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) min-w-[min(22rem,calc(100vw-1.5rem))] animate-in flex-col overflow-y-auto rounded-3xl border bg-popover p-3 shadow-xl fade-in outline-none"
         >
           {children(() => setOpen(false))}
         </Popover.Content>
@@ -255,7 +284,8 @@ export function VoicePicker({
             onChange(v);
             close();
           }}
-          className="max-h-72 px-1.5"
+          samples
+          className="max-h-72 min-h-24 px-1.5"
         />
       )}
     </PickerRow>

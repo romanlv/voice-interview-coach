@@ -10,3 +10,8 @@ test("every voice has a name, a description and its own orb", () => {
 test("an unknown voice gets the default orb", () => {
   expect(orbLook("nobody")).toBe(orbLook("thalia"));
 });
+
+test("every voice has a clip to hear, or run backend/voice-samples.ts", async () => {
+  const clips = VOICES.map((v) => Bun.file(`${import.meta.dir}/../public/voices/${v.id}.mp3`));
+  expect((await Promise.all(clips.map((c) => c.exists()))).every(Boolean)).toBe(true);
+});

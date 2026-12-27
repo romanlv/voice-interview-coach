@@ -9,7 +9,7 @@ Roman approved variant A ("Modeled on Airbnb"). The local version and the online
 - **Positions** is the first screen. "Up next" starts the next interview directly, with **Interview** (scored at the end) or **Practice** (tips as you go). Below it is a row per position.
 - **A position has its own page:** what to work on next, its interviewers with their last score, length, voice, orb, past feedback, the job description and archiving. The same two buttons start the call, so there is no mode to pick first. Practicing without a position uses the same page.
 - **Pasting a job description** always saves a position. There is no one-off description any more.
-- **Every interviewer has a voice, and the orb follows the voice.** Both can be changed. During a call the voice changes from the next thing they say.
+- **Every interviewer has a voice, and the orb follows the voice.** Both can be changed. Where you choose a voice before a call, each has a button to hear a short clip of it; there are none during a call. `backend/voice-samples.ts` makes the clips. During a call the voice changes from the next thing they say.
 - **Dark version:** yes. Light is the default, with Dark and Match device in the menu under your name.
 - **Feedback** has the coach's notes and every session, which can be filtered by position.
 - **A session** shows its score and title, then Feedback or Transcript as a switch on the page, and "Interview again" and "Practice again".
