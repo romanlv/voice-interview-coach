@@ -9,6 +9,7 @@ import {
   interviewersFor,
   isProfileName,
   positionLabel,
+  positionLetter,
   suggestInterviewer,
   tintFor,
   toFileId,
@@ -61,6 +62,17 @@ test("names", () => {
     secondary: null,
   });
   expect(positionLabel({ id: "x", company: "Fleetline", title: "x" }).secondary).toBeNull();
+});
+
+test("a position's letter is from its company, else its title", () => {
+  const letter = (company: string | null, title: string) =>
+    positionLetter({ id: "platform-engineer", company, title });
+  expect(letter("Casper Studios", "AI Product Engineer")).toBe("C");
+  expect(letter(null, "nurse")).toBe("N");
+  expect(letter(null, "platform-engineer")).toBe("P");
+  expect(letter("«école 42»", "Teacher")).toBe("É");
+  expect(letter("3M", "Chemist")).toBe("3");
+  expect(letter("…", "Chemist")).toBe("");
 });
 
 test("interviewers show their name, their title, or the file name", () => {

@@ -9,13 +9,14 @@ Roman approved variant A ("Modeled on Airbnb"). The local version and the online
 - **Positions** is the first screen. "Up next" starts the next interview directly, with **Interview** (scored at the end) or **Practice** (tips as you go). Below it is a row per position.
 - **A position has its own page:** what to work on next, its interviewers with their last score, length, voice, orb, past feedback, the job description and archiving. The same two buttons start the call, so there is no mode to pick first. Practicing without a position uses the same page.
 - **Pasting a job description** always saves a position. There is no one-off description any more.
+- **An orb always means an interviewer.** A position has its company's first letter, or its title's, on a color of its own that never changes. "Up next" and the call are about the interviewer, so they show the orb, on the position's color.
 - **Every interviewer has a voice, and the orb follows the voice.** Both can be changed. Where you choose a voice before a call, each has a button to hear a short clip of it; there are none during a call. `backend/voice-samples.ts` makes the clips. During a call the voice changes from the next thing they say.
 - **Dark version:** yes. Light is the default, with Dark and Match device in the menu under your name.
 - **Feedback** has the coach's notes and every session, which can be filtered by position.
 - **A session** shows its score and title, then Feedback or Transcript as a switch on the page, and "Interview again" and "Practice again".
 - **Menus** are a small list under their button on a computer and open from the bottom on a phone.
 - **Files** lists the resume, every job description and every interviewer, one tap from each.
-- **The menu under your name** has what isn't a file: profiles, appearance, captions in calls and, online, the private link and privacy. It is in the header on a computer and at the top of each tab on a phone.
+- **The menu under your name** has what isn't a file: profiles, appearance, captions in calls and, online, the private link and privacy. Appearance and captions take one line each, and changing them leaves the menu open. It is in the header on a computer and at the top of each tab on a phone.
 - **Editing and adding happen on a page with nothing else on it, not in a dialog.** A resume, job description or interviewer turns into editable text in the same place. Adding a position, interviewer or profile has a page of its own, and Back returns to where it was opened. Leaving with unsaved text keeps it until the app is closed; Cancel asks before discarding it.
 - **The interviewer decides the questions and the score.** See "Editable scoring" below.
 - **Too short to score:** such a session keeps its transcript, but has no score and doesn't count as having tried that interviewer.

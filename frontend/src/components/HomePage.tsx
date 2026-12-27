@@ -1,6 +1,5 @@
 import { Archive, ChevronDown, FileText, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { cn } from "@/lib/utils";
 import { type PositionItem, setStatus } from "../features/api/library.ts";
 import { useAllowance } from "../hooks/useAllowance";
 import { useApp } from "../hooks/useApp";
@@ -10,16 +9,15 @@ import { cutLength } from "../lib/length";
 import {
   interviewersFor,
   latestScore,
-  NO_TINT,
   positionLabel,
   shortName,
   suggestInterviewer,
-  tintFor,
   upNext,
 } from "../lib/library";
 import { hrefFor, navigate } from "../lib/router";
-import { OrbArt, Ring } from "./OrbArt";
+import { OrbArt } from "./OrbArt";
 import { Header, LoadFailed, Loading } from "./Page";
+import { PositionTile } from "./PositionTile";
 import { MicHint, StartButtons } from "./StartButtons";
 import { StartError } from "./StartError";
 import { Button } from "./ui/button";
@@ -104,9 +102,7 @@ export default function HomePage() {
             href={hrefFor({ page: "position", id: null })}
             className="flex min-h-19 items-center gap-4 py-2 leading-snug"
           >
-            <span className={cn(SQUARE, NO_TINT)}>
-              <FileText className="size-6 text-muted-foreground" aria-hidden />
-            </span>
+            <PositionTile position={null} />
             <span>
               <span className="block text-[17px] font-semibold">No position</span>
               <span className="block text-[15px] text-muted-foreground">
@@ -203,8 +199,6 @@ function FirstVisit() {
   );
 }
 
-const SQUARE = "flex size-14 shrink-0 items-center justify-center rounded-2xl";
-
 function PositionRow({
   position,
   showNext,
@@ -214,7 +208,7 @@ function PositionRow({
   showNext: boolean;
   onArchive: () => void;
 }) {
-  const { library, settings } = useApp();
+  const { library } = useApp();
   const { primary, secondary } = positionLabel(position);
   const sessions = library.sessions.filter((s) => s.position === position.id);
   const next = suggestInterviewer(
@@ -232,11 +226,7 @@ function PositionRow({
         href={hrefFor({ page: "position", id: position.id })}
         className="flex min-h-19 min-w-0 flex-1 items-center gap-4 py-2 leading-snug"
       >
-        <span className={cn(SQUARE, tintFor(position.id))}>
-          {next && (
-            <Ring voice={settings.orbFor(next.id, library.interviewers)} className="size-9" />
-          )}
-        </span>
+        <PositionTile position={position} />
         <span className="min-w-0">
           <span className="line-clamp-2 text-[17px] font-semibold wrap-anywhere">{primary}</span>
           <span className="line-clamp-2 wrap-anywhere">{secondary}</span>
@@ -283,9 +273,7 @@ function UpNext() {
       className="flex flex-col gap-4 rounded-3xl p-4 shadow-lifted min-[22rem]:p-5 lg:sticky lg:top-6 lg:w-[380px] lg:shrink-0 dark:bg-card"
     >
       <div className="flex items-center gap-3.5 leading-snug">
-        <span className={cn(SQUARE, id ? tintFor(id) : NO_TINT)}>
-          <Ring voice={settings.orbFor(interviewer.id, interviewers)} className="size-9" />
-        </span>
+        <PositionTile position={position} orb={settings.orbFor(interviewer.id, interviewers)} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] text-muted-foreground">
             {position ? `Up next at ${positionLabel(position).primary}` : "Up next"}

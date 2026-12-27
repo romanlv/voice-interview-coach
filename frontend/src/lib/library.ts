@@ -25,6 +25,12 @@ export function positionLabel({
     : { primary: name, secondary: null };
 }
 
+/** What stands for a position in its tile: orbs are only for interviewers */
+export const positionLetter = (item: Pick<PositionItem, "id" | "title" | "company">) =>
+  positionLabel(item)
+    .primary.toUpperCase()
+    .match(/[\p{L}\p{N}]/u)?.[0] ?? "";
+
 /** Positions can be gone too, and practice has none */
 export function positionName(positions: PositionItem[], id: string | null): string {
   if (!id) return "No position";
@@ -130,12 +136,12 @@ export function compareScore(score: number, earlier: SessionItem[]) {
 }
 
 const TINTS = [
-  "bg-tint-coral",
-  "bg-tint-mint",
-  "bg-tint-violet",
-  "bg-tint-sand",
-  "bg-tint-sky",
-  "bg-tint-rose",
+  "bg-tint-coral text-on-tint-coral",
+  "bg-tint-mint text-on-tint-mint",
+  "bg-tint-violet text-on-tint-violet",
+  "bg-tint-sand text-on-tint-sand",
+  "bg-tint-sky text-on-tint-sky",
+  "bg-tint-rose text-on-tint-rose",
 ];
 
 /** A position's color comes from its id alone, so other positions never change it. */

@@ -11,17 +11,16 @@ import {
   interviewersFor,
   isOwnVersion,
   latestScore,
-  NO_TINT,
   positionLabel,
   shortName,
   suggestInterviewer,
-  tintFor,
 } from "../lib/library";
 import { hrefFor } from "../lib/router";
 import { cardClass, LengthButtons, OrbPicker, VoicePicker } from "./Choices";
 import { ChosenInterviewer } from "./Interviewer";
 import { Ring } from "./OrbArt";
 import { BackLink, Header, LoadFailed, Loading, Notice } from "./Page";
+import { PositionTile } from "./PositionTile";
 import { SessionList } from "./SessionList";
 import { MicHint, StartButtons } from "./StartButtons";
 import { StartError } from "./StartError";
@@ -153,14 +152,7 @@ function Setup({ position, initial }: { position: PositionItem | null; initial?:
         <div>
           <BackLink to={{ page: "home" }}>Positions</BackLink>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-3">
-            <span
-              className={cn(
-                "flex size-15 shrink-0 items-center justify-center rounded-2xl",
-                id ? tintFor(id) : NO_TINT,
-              )}
-            >
-              {interviewer && <Ring voice={settings.orbFor(interviewer.id, interviewers)} />}
-            </span>
+            <PositionTile position={position} className="size-15 text-[26px]" />
             <div className="min-w-0 grow basis-[min-content]">
               <h1 className="text-[28px] leading-tight font-semibold tracking-tight wrap-break-word">
                 {label.primary}
